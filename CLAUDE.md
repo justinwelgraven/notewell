@@ -62,6 +62,9 @@ User-facing docs, setup and build steps: **README.md**.
   on Apple devices the note body has lang="" (`noteBodyAttributes`) so the language is detected per text.
 - Desktop daily backups: `files::daily_backup` after each save → `<app data>/backups/notewell-YYYY-MM-DD.json`, newest 14 kept;
   Settings → "Show daily backups"; "Restore from backup" also accepts these plain data files.
+- List bullets/numbers are drawn with `li::before` (numbers via `counter(list-item)`, so `start` works) and task items are
+  block + absolutely placed checkbox, not flex. Native markers / flex items made WebKit (Mac app, iPhone) paint the selection
+  over each item's first line (text looked dimmed on ⌘A). Test selection changes in real WebKit, not only Chromium.
 - Safety net: `components/ErrorBoundary.tsx` around the whole app (main.tsx) and around the open note (App.tsx).
 - Web: the side-status-bar check measures the page (forces layout), so it runs only on rotate/fold/resize/reopen, not on
   scroll/typing (viewport.ts `checkSideStatus`).

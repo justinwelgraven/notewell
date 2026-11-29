@@ -433,6 +433,19 @@ body.is-resizing iframe { pointer-events: none; }
 .note-body ul, .note-body ol { padding-left: 1.6em; margin: 0.3em 0; }
 .note-body li > p { margin: 0; }
 .note-body li + li { margin-top: 0.15em; }
+/* Bullets and numbers are drawn by CSS, not as list markers: on the Mac (WebKit) a selected marker paints the
+   selection colour over the first line of its item, so selecting a list dimmed every item's first line. */
+.note-body ul:not([data-type="taskList"]) > li, .note-body ol > li { list-style: none; position: relative; }
+.note-body ul:not([data-type="taskList"]) > li::before {
+  content: ""; position: absolute; left: -1.02em; top: 0.62em; width: 0.34em; height: 0.34em;
+  border-radius: 50%; background: currentColor; box-sizing: border-box; pointer-events: none;
+}
+.note-body ul:not([data-type="taskList"]) ul:not([data-type="taskList"]) > li::before { background: none; border: 1px solid currentColor; }
+.note-body ul:not([data-type="taskList"]) ul:not([data-type="taskList"]) ul:not([data-type="taskList"]) > li::before { background: currentColor; border: 0; border-radius: 0; }
+.note-body ol > li::before {
+  content: counter(list-item) "."; position: absolute; right: calc(100% + 0.4em); top: 0;
+  font-variant-numeric: tabular-nums; white-space: nowrap; pointer-events: none;
+}
 .note-body blockquote { margin: 0.6em 0; padding: 2px 0 2px 16px; border-left: 3px solid var(--quote-border); color: var(--quote-text); }
 .note-body code { font-family: Consolas, "SF Mono", Menlo, monospace; font-size: 0.9em; background: var(--code-bg); border-radius: 4px; padding: 1px 5px; color: var(--code-text); }
 .note-body pre { background: var(--pre-bg); border: 1px solid var(--border); border-radius: var(--radius); padding: 12px 16px; font-family: Consolas, "SF Mono", Menlo, monospace; font-size: 0.85em; line-height: 1.5; overflow-x: auto; }
@@ -444,9 +457,10 @@ body.is-resizing iframe { pointer-events: none; }
 
 /* Checklists */
 .note-body ul[data-type="taskList"] { list-style: none; padding-left: 2px; }
-.note-body ul[data-type="taskList"] li { display: flex; align-items: flex-start; gap: 10px; }
-.note-body ul[data-type="taskList"] li > label { flex-shrink: 0; margin-top: 4px; user-select: none; }
-.note-body ul[data-type="taskList"] li > div { flex: 1; min-width: 0; }
+/* Block + positioned checkbox, not flex: on the Mac (WebKit) a flex task item painted the selection colour over its text. */
+.note-body ul[data-type="taskList"] li { position: relative; padding-left: 28px; }
+.note-body ul[data-type="taskList"] li > label { position: absolute; left: 0; top: 4px; user-select: none; }
+.note-body ul[data-type="taskList"] li > div { min-width: 0; }
 .note-body ul[data-type="taskList"] input[type="checkbox"] {
   appearance: none; -webkit-appearance: none;
   width: 18px; height: 18px; margin: 0;
