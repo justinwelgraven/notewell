@@ -4,6 +4,9 @@
 #
 # Needs one repository secret (Settings → Secrets and variables → Actions):
 #   TAURI_SIGNING_PRIVATE_KEY = contents of ~/.tauri/notewell.key on the Windows PC
+#
+# If the Mac job is cancelled after ~15 min with "not acquired by Runner", GitHub had no Mac runner
+# free: use "Re-run failed jobs" (or push again). An empty commit does NOT start this workflow (paths filter).
 name: Release Notewell
 
 on:
