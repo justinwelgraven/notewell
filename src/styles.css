@@ -1007,3 +1007,51 @@ html.side-status .app.is-phone .toolbar { padding-right: var(--side-w); }
 .crash-box p { margin: 0 0 18px; color: var(--text-2); line-height: 1.5; font-size: 14.5px; }
 .crash-actions { display: flex; gap: 10px; justify-content: center; }
 .crash-copy { margin-top: 16px; font-size: 12.5px; color: var(--text-3); text-decoration: underline; }
+
+/* ---- Review saved links (components/ReviewLinks.tsx) ---- */
+.review {
+  position: fixed; inset: 0; z-index: 250; display: flex; flex-direction: column;
+  background: var(--bg); color: var(--text);
+  padding-top: env(safe-area-inset-top); padding-bottom: env(safe-area-inset-bottom);
+}
+html.vv-tracked .review { top: var(--app-top, 0px); bottom: auto; height: var(--app-height, 100dvh); }
+.review-head { display: flex; align-items: center; gap: 12px; padding: 10px 16px; border-bottom: 1px solid var(--border); }
+.review-title { display: flex; align-items: center; gap: 8px; margin-right: auto; color: var(--text-strong); }
+.review-title h2 { margin: 0; font-size: 17px; }
+.review-collection { height: 32px; border: 1px solid var(--border-2); border-radius: var(--radius); background: var(--surface); color: var(--text); padding: 0 8px; max-width: 220px; }
+.review-count { font-size: 13px; color: var(--text-3); white-space: nowrap; }
+.review-body { flex: 1; min-height: 0; overflow-y: auto; display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(320px, 1fr); gap: 24px; padding: 20px 24px; align-content: start; }
+.review-player { position: relative; aspect-ratio: 16 / 9; background: #000; border-radius: 10px; overflow: hidden; }
+.review-player iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+.review-cover { position: relative; width: 100%; aspect-ratio: 16 / 9; border-radius: 10px; overflow: hidden; background: var(--chip-bg); display: grid; place-items: center; color: var(--text-3); }
+.review-cover img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.review-open { position: absolute; bottom: 12px; right: 12px; display: inline-flex; align-items: center; gap: 6px; background: rgba(0, 0, 0, 0.7); color: #fff; padding: 6px 12px; border-radius: 16px; font-size: 13px; font-weight: 600; }
+.review-meta { display: flex; flex-direction: column; gap: 3px; margin-top: 10px; }
+.review-meta a { color: var(--text-strong); font-weight: 600; font-size: 15px; text-decoration: none; }
+.review-meta a:hover { text-decoration: underline; }
+.review-meta span { font-size: 12.5px; color: var(--text-3); }
+.review-tags { display: flex; flex-direction: column; gap: 16px; }
+.review-row h3 { margin: 0 0 8px; font-size: 12px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-3); }
+.review-row h3 small { text-transform: none; letter-spacing: 0; font-weight: 400; margin-left: 4px; }
+.review-row-inline { display: flex; gap: 24px; flex-wrap: wrap; }
+.review-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.review-chip { padding: 6px 12px; border-radius: 16px; border: 1px solid var(--border-2); font-size: 13.5px; color: var(--text); background: var(--surface); }
+.review-chip:hover { border-color: var(--green); }
+.review-chip.is-on { background: var(--green); border-color: var(--green); color: #fff; }
+.review-chip kbd, .review-foot kbd { font-family: inherit; font-size: 10.5px; opacity: 0.6; margin-left: 4px; border: 0; background: none; padding: 0; }
+.review-note { height: 36px; padding: 0 12px; border: 1px solid var(--border-2); border-radius: var(--radius); background: var(--surface); color: var(--text); font-size: 14px; outline: none; }
+.review-note:focus { border-color: var(--green); }
+.review-foot { display: flex; align-items: center; gap: 8px; padding: 10px 16px; border-top: 1px solid var(--border); }
+.review-spacer { flex: 1; }
+.review-empty { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; color: var(--text-2); text-align: center; padding: 24px; }
+@media (max-width: 900px) {
+  .review-body { grid-template-columns: 1fr; padding: 14px; gap: 16px; }
+  .review-head { gap: 8px; padding: 8px 10px; }
+  .review-title h2 { font-size: 15px; }
+  .review-collection { max-width: 130px; }
+  .review-foot kbd, .review-chip kbd { display: none; }
+  .review-foot { gap: 6px; padding: 8px 10px; }
+  .review-foot .btn { padding: 0 10px; font-size: 13px; white-space: nowrap; }
+  .review-foot .btn .icon { display: none; }
+  .review-count { display: none; }
+}

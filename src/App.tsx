@@ -35,6 +35,7 @@ import { saveFile } from "./lib/storage";
 import { makeBackup, makeMarkdown, restoreBackup } from "./lib/backup";
 import type { BackupUi } from "./components/Sidebar";
 import HistoryDialog from "./components/HistoryDialog";
+import ReviewLinks from "./components/ReviewLinks";
 import ErrorBoundary from "./components/ErrorBoundary";
 import { linkedNoteIds, setCurrentNoteForLinks, setNoteLinkSource } from "./editor/NoteLink";
 import { setRaindropNotesSource } from "./lib/raindrop";
@@ -118,6 +119,7 @@ export default function App() {
   const bumpRev = (ids: string[]) =>
     setQuickRev((r) => Object.fromEntries([...Object.entries(r), ...ids.map((id) => [id, (r[id] ?? 0) + 1])]));
   const [historyFor, setHistoryFor] = useState<string | null>(null);
+  const [reviewOpen, setReviewOpen] = useState(false);
 
   /** Saves right away, including the last keystrokes the editor hasn't handed over yet. */
   const saveNow = async () => {
@@ -702,6 +704,10 @@ export default function App() {
           onRenameStack={(stack) => setDialog({ kind: "renameStack", stack })}
           onRemoveStack={(stack) => setData((d) => d && removeStack(d, stack))}
           onRenameTag={(tag) => setDialog({ kind: "renameTag", tag })}
+          onReviewLinks={() => {
+            setDrawerOpen(false);
+            setReviewOpen(true);
+          }}
           onDeleteTag={(tag) => setDialog({ kind: "deleteTag", tag })}
           allTags={allTags}
           searchRef={searchRef}
@@ -884,6 +890,7 @@ export default function App() {
         />
       )}
       {showShortcuts && <ShortcutsDialog onClose={() => setShowShortcuts(false)} />}
+      {reviewOpen && <ReviewLinks onClose={() => setReviewOpen(false)} onToast={(text) => setToast({ text })} />}
       {historyFor && (
         <HistoryDialog
           noteId={historyFor}

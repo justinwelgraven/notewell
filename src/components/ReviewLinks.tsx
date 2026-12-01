@@ -1,0 +1,342 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import { bookmarksPage, collectionNames, saveReviewTags, type Bookmark } from "../lib/raindrop";
+import {
+  ENERGIES,
+  GENRES,
+  MAX_GENRES,
+  MAX_MOODS,
+  MOODS,
+  NOT_USEFUL_TAG,
+  choiceFromTags,
+  emptyChoice,
+  isReviewed,
+  isSchemeTag,
+  tagsFromChoice,
+  toggleLimited,
+  type ReviewChoice,
+} from "../lib/reviewTags";
+import { parseEmbed } from "../lib/embeds";
+import { openExternal } from "../lib/storage";
+import { Icon } from "./Icon";
+
+/**
+ * Friday review mode: goes through saved Raindrop.io links that don't have a genre yet, one at a time.
+ * Watch / listen, click genre + mood (+ energy), and "Save & next" writes the tags to Raindrop.
+ * Keys: Enter save & next · S skip · X not useful · ← back · 1/2/3 energy · 5 favourite · F sound design.
+ */
+
+const SKIPPED_KEY = "notewell-review-skipped";
+const loadSkipped = (): Set<number> => new Set(JSON.parse(localStorage.getItem(SKIPPED_KEY) ?? "[]"));
+const saveSkipped = (s: Set<number>) => localStorage.setItem(SKIPPED_KEY, JSON.stringify([...s]));
+
+/** An inline player for YouTube and Vimeo; null for other sites (shown as cover + Open). */
+function playerSrc(link: string): string | null {
+  const yt = parseEmbed(link);
+  if (yt?.provider === "youtube") return yt.src;
+  const vimeo = link.match(/vimeo\.com\/(?:video\/)?(\d+)/);
+  if (vimeo) return `https://player.vimeo.com/video/${vimeo[1]}`;
+  return null;
+}
+
+const label = (s: string) => s.replace(/-/g, " ").replace(/\bhiphop\b/, "hip-hop");
+
+interface Done {
+  bookmark: Bookmark;
+  tagsBefore: string[];
+  /** Saved (counted in "reviewed"), not just skipped. */
+  saved: boolean;
+}
+
+export default function ReviewLinks({ onClose, onToast }: { onClose: () => void; onToast: (text: string) => void }) {
+  const [collection, setCollection] = useState(0);
+  const [collections, setCollections] = useState<[number, string][]>([]);
+  const [queue, setQueue] = useState<Bookmark[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [allLoaded, setAllLoaded] = useState(false);
+  const [choice, setChoice] = useState<ReviewChoice>(emptyChoice);
+  const [note, setNote] = useState("");
+  const [history, setHistory] = useState<Done[]>([]);
+  const [reviewedCount, setReviewedCount] = useState(0);
+  const [skipped, setSkipped] = useState<Set<number>>(loadSkipped);
+  const page = useRef(0);
+  const loadingRef = useRef(false);
+  const seen = useRef(new Set<number>());
+  const generation = useRef(0); // bumped when starting over; older loads then stop
+
+  const current = queue[0] ?? null;
+
+  // ---- Loading untagged links, a page at a time ----
+  const loadMore = useCallback(async () => {
+    if (loadingRef.current) return;
+    const gen = generation.current;
+    loadingRef.current = true;
+    setLoading(true);
+    setError(null);
+    try {
+      let found = 0;
+      // Keep paging until a handful of untagged links are found (older pages may all be tagged already).
+      while (found < 8) {
+        const { items, done } = await bookmarksPage(page.current, collection);
+        if (gen !== generation.current) return; // started over meanwhile
+        page.current++;
+        const fresh = items.filter((b) => !seen.current.has(b.id) && !isReviewed(b) && !skipped.has(b.id));
+        items.forEach((b) => seen.current.add(b.id));
+        found += fresh.length;
+        if (fresh.length) setQueue((q) => [...q, ...fresh]);
+        if (done) {
+          setAllLoaded(true);
+          break;
+        }
+      }
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      // An outdated load (started over meanwhile) leaves the new one alone.
+      if (gen === generation.current) {
+        loadingRef.current = false;
+        setLoading(false);
+      }
+    }
+  }, [collection, skipped]);
+
+  // Start over when the collection changes.
+  useEffect(() => {
+    generation.current++;
+    loadingRef.current = false;
+    page.current = 0;
+    seen.current = new Set();
+    setQueue([]);
+    setAllLoaded(false);
+    void loadMore();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [collection]);
+
+  useEffect(() => {
+    collectionNames()
+      .then((m) => setCollections([...m.entries()].filter(([id]) => id !== -1).sort((a, b) => a[1].localeCompare(b[1]))))
+      .catch(() => {});
+  }, []);
+
+  // Keep a few links ready.
+  useEffect(() => {
+    if (!loading && !allLoaded && !error && queue.length < 3) void loadMore();
+  }, [queue.length, loading, allLoaded, error, loadMore]);
+
+  // A new link: start from the tags it already has (if any).
+  useEffect(() => {
+    setChoice(current ? choiceFromTags(current.tags) : emptyChoice());
+    setNote("");
+  }, [current?.id]);
+
+  // ---- Actions ----
+  const next = (doneItem: Done | null) => {
+    if (doneItem) setHistory((h) => [...h.slice(-49), doneItem]);
+    setQueue((q) => q.slice(1));
+  };
+
+  const save = (tags: string[], noteLine?: string) => {
+    if (!current) return;
+    const b = current;
+    next({ bookmark: b, tagsBefore: b.tags, saved: true });
+    setReviewedCount((n) => n + 1);
+    saveReviewTags(b, tags, isSchemeTag, noteLine).catch((e) => {
+      onToast(`Couldn't save tags for “${b.title.slice(0, 40)}”: ${e instanceof Error ? e.message : e}`);
+      setQueue((q) => [b, ...q]); // back in front, so nothing is lost
+      setReviewedCount((n) => n - 1);
+    });
+  };
+
+  const saveAndNext = () => {
+    if (!current || !choice.genres.length) return;
+    save(tagsFromChoice(choice), note ? `Review: ${note}` : undefined);
+  };
+  const notUseful = () => current && save([NOT_USEFUL_TAG]);
+  const skip = () => {
+    if (!current) return;
+    const s = new Set(skipped).add(current.id);
+    setSkipped(s);
+    saveSkipped(s);
+    next({ bookmark: current, tagsBefore: current.tags, saved: false });
+  };
+  const back = () => {
+    const last = history[history.length - 1];
+    if (!last) return;
+    setHistory((h) => h.slice(0, -1));
+    if (last.saved) setReviewedCount((n) => Math.max(0, n - 1));
+    if (skipped.has(last.bookmark.id)) {
+      const s = new Set(skipped);
+      s.delete(last.bookmark.id);
+      setSkipped(s);
+      saveSkipped(s);
+    }
+    // Show it again with the tags it had before (saving again replaces what was saved).
+    setQueue((q) => [{ ...last.bookmark, tags: last.tagsBefore }, ...q]);
+  };
+  const resetSkipped = () => {
+    setSkipped(new Set());
+    saveSkipped(new Set());
+    generation.current++;
+    loadingRef.current = false;
+    page.current = 0;
+    seen.current = new Set();
+    setQueue([]);
+    setAllLoaded(false);
+    setTimeout(() => void loadMore());
+  };
+
+  // ---- Keys ----
+  const keyActions = useRef({ saveAndNext, notUseful, skip, back, setChoice, onClose });
+  keyActions.current = { saveAndNext, notUseful, skip, back, setChoice, onClose };
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const a = keyActions.current;
+      const typing = (e.target as HTMLElement)?.tagName === "INPUT" || (e.target as HTMLElement)?.tagName === "SELECT";
+      if (e.key === "Escape") return a.onClose();
+      if (e.key === "Enter" && !e.shiftKey) {
+        e.preventDefault();
+        return a.saveAndNext();
+      }
+      if (typing || e.ctrlKey || e.metaKey || e.altKey) return;
+      const k = e.key.toLowerCase();
+      if (k === "s") a.skip();
+      else if (k === "x") a.notUseful();
+      else if (e.key === "ArrowLeft") a.back();
+      else if (k === "1" || k === "2" || k === "3") a.setChoice((c) => ({ ...c, energy: ENERGIES[Number(k) - 1] }));
+      else if (k === "5") a.setChoice((c) => ({ ...c, star: !c.star }));
+      else if (k === "f") a.setChoice((c) => ({ ...c, sfx: !c.sfx }));
+      else return;
+      e.preventDefault();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  const src = current ? playerSrc(current.link) : null;
+
+  return (
+    <div className="review" role="dialog" aria-label="Review saved links">
+      <header className="review-head">
+        <div className="review-title">
+          <Icon name="video" size={18} />
+          <h2>Review saved links</h2>
+        </div>
+        <select className="review-collection" value={collection} onChange={(e) => setCollection(Number(e.target.value))} title="Which links to review">
+          <option value={0}>All saved links</option>
+          {collections.map(([id, name]) => (
+            <option key={id} value={id}>{name}</option>
+          ))}
+        </select>
+        <span className="review-count">{reviewedCount} reviewed</span>
+        <button className="ep-icon-btn" onClick={onClose} title="Close (Esc)">
+          <Icon name="x" size={18} />
+        </button>
+      </header>
+
+      {!current ? (
+        <div className="review-empty">
+          {error ? (
+            <>
+              <p>{error}</p>
+              <button className="btn btn-secondary" onClick={() => void loadMore()}>Try again</button>
+            </>
+          ) : loading ? (
+            <p>Looking for links without a genre…</p>
+          ) : (
+            <>
+              <p><strong>All done.</strong> Every link here has a genre{skipped.size ? `, apart from ${skipped.size} you skipped` : ""}.</p>
+              {skipped.size > 0 && <button className="btn btn-secondary" onClick={resetSkipped}>Review the skipped links</button>}
+            </>
+          )}
+        </div>
+      ) : (
+        <div className="review-body">
+          <section className="review-media">
+            {src ? (
+              <div className="review-player">
+                <iframe key={current.id} src={src} title={current.title} allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowFullScreen />
+              </div>
+            ) : (
+              <button className="review-cover" onClick={() => openExternal(current.link)} title="Open the video">
+                {current.cover ? <img src={current.cover} alt="" /> : <Icon name="video" size={40} />}
+                <span className="review-open"><Icon name="external" size={14} /> Open video</span>
+              </button>
+            )}
+            <div className="review-meta">
+              <a href={current.link} onClick={(e) => { e.preventDefault(); void openExternal(current.link); }}>{current.title}</a>
+              <span>{current.domain}{current.tags.filter((t) => !isSchemeTag(t)).length ? ` · ${current.tags.filter((t) => !isSchemeTag(t)).join(", ")}` : ""}</span>
+            </div>
+          </section>
+
+          <section className="review-tags">
+            <div className="review-row">
+              <h3>Genre <small>up to {MAX_GENRES}</small></h3>
+              <div className="review-chips">
+                {GENRES.map((g) => (
+                  <button key={g} className={`review-chip${choice.genres.includes(g) ? " is-on" : ""}`} onClick={() => setChoice((c) => ({ ...c, genres: toggleLimited(c.genres, g, MAX_GENRES) }))}>
+                    {label(g)}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="review-row">
+              <h3>Mood <small>up to {MAX_MOODS}</small></h3>
+              <div className="review-chips">
+                {MOODS.map((m) => (
+                  <button key={m} className={`review-chip${choice.moods.includes(m) ? " is-on" : ""}`} onClick={() => setChoice((c) => ({ ...c, moods: toggleLimited(c.moods, m, MAX_MOODS) }))}>
+                    {label(m)}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="review-row review-row-inline">
+              <div>
+                <h3>Energy</h3>
+                <div className="review-chips">
+                  {ENERGIES.map((e, i) => (
+                    <button key={e} className={`review-chip${choice.energy === e ? " is-on" : ""}`} onClick={() => setChoice((c) => ({ ...c, energy: c.energy === e ? null : e }))}>
+                      {e} <kbd>{i + 1}</kbd>
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div>
+                <h3>Extra</h3>
+                <div className="review-chips">
+                  <button className={`review-chip${choice.star ? " is-on" : ""}`} onClick={() => setChoice((c) => ({ ...c, star: !c.star }))} title="One of your best references">
+                    ★ favourite <kbd>5</kbd>
+                  </button>
+                  <button className={`review-chip${choice.sfx ? " is-on" : ""}`} onClick={() => setChoice((c) => ({ ...c, sfx: !c.sfx }))} title="Saved for the sound design">
+                    sound design <kbd>F</kbd>
+                  </button>
+                </div>
+              </div>
+            </div>
+            <input
+              className="review-note"
+              placeholder="Note (optional) — saved in Raindrop, e.g. “great riser at 0:12”"
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+            />
+          </section>
+        </div>
+      )}
+
+      <footer className="review-foot">
+        <button className="btn btn-secondary" onClick={back} disabled={!history.length} title="Back (←)">
+          <Icon name="chevronLeft" size={15} /> Back
+        </button>
+        <span className="review-spacer" />
+        <button className="btn btn-secondary" onClick={notUseful} disabled={!current} title="Not useful: tagged x/not-useful, won't come back (X)">
+          Not useful <kbd>X</kbd>
+        </button>
+        <button className="btn btn-secondary" onClick={skip} disabled={!current} title="Decide later (S)">
+          Skip <kbd>S</kbd>
+        </button>
+        <button className="btn btn-primary" onClick={saveAndNext} disabled={!current || !choice.genres.length} title={choice.genres.length ? "Save tags and show the next link (Enter)" : "Pick at least one genre"}>
+          Save &amp; next <kbd>Enter</kbd>
+        </button>
+      </footer>
+    </div>
+  );
+}

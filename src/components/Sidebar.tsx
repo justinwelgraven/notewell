@@ -25,6 +25,8 @@ interface Props {
   onRenameStack: (stack: string) => void;
   onRemoveStack: (stack: string) => void;
   onRenameTag: (tag: string) => void;
+  /** Raindrop.io connected: opens the Friday review mode for saved links. */
+  onReviewLinks: () => void;
   onDeleteTag: (tag: string) => void;
   allTags: string[];
   searchRef: React.RefObject<HTMLInputElement | null>;
@@ -326,6 +328,7 @@ export default function Sidebar(p: Props) {
   const trashCount = p.data.notes.length - live.length;
   const is = (v: View) => JSON.stringify(v) === JSON.stringify(p.view);
   const notebooks = [...p.data.notebooks].sort((a, b) => a.name.localeCompare(b.name));
+  const raindropOn = useRaindropConnected();
   const tagCount = (t: string) => live.filter((n) => n.tags.includes(t)).length;
   // Notebooks and stacks, sorted together by name (Evernote-style); a stack lists its notebooks.
   const groups: { stack: string | null; name: string; notebooks: typeof notebooks }[] = [];
@@ -440,6 +443,13 @@ export default function Sidebar(p: Props) {
           <span>Notes</span>
           <span className="sb-count">{live.length}</span>
         </button>
+
+        {raindropOn && (
+          <button className="sb-item" onClick={p.onReviewLinks} title="Tag saved Raindrop.io links by genre and mood">
+            <Icon name="video" size={18} />
+            <span>Review links</span>
+          </button>
+        )}
 
         <div className="sb-group">
           <div className="sb-item sb-group-head">

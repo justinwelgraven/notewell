@@ -19,6 +19,7 @@ export interface Bookmark {
   domain: string;
   collectionId: number;
   note: string;
+  tags: string[];
 }
 
 async function invoke<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
@@ -126,6 +127,7 @@ interface RawItem {
   domain?: string;
   note?: string;
   collection?: { $id: number };
+  tags?: string[];
 }
 
 const toBookmark = (r: RawItem): Bookmark => ({
@@ -137,6 +139,7 @@ const toBookmark = (r: RawItem): Bookmark => ({
   domain: r.domain || hostnameOf(r.link),
   collectionId: r.collection?.$id ?? -1,
   note: r.note ?? "",
+  tags: r.tags ?? [],
 });
 
 function hostnameOf(url: string): string {
@@ -219,4 +222,33 @@ export function notesWithBookmark(id: number, exceptNoteId: string | null): { id
   return notesSource()
     .filter((n) => !n.trashed && n.id !== exceptNoteId && raindropIdsIn(n.content).includes(id))
     .map((n) => ({ id: n.id, title: n.title.trim() || "Untitled" }));
+}
+
+// ---- Review mode (components/ReviewLinks.tsx) ----
+
+/** One page of saved links (50), newest first. collectionId 0 = all. */
+export async function bookmarksPage(page: number, collectionId = 0): Promise<{ items: Bookmark[]; done: boolean }> {
+  const params = new URLSearchParams({ perpage: "50", page: String(page), sort: "-created" });
+  const r = await call<{ items: RawItem[] }>("GET", `raindrops/${collectionId}?${params}`);
+  const items = r.items.map(toBookmark);
+  return { items, done: items.length < 50 };
+}
+
+/**
+ * Saves a link's tags. Only tags in the review scheme (recognised by `isSchemeTag`) are replaced; any
+ * other tags on the link stay. An optional line is added to the link's own note in Raindrop.
+ */
+export async function saveReviewTags(
+  b: Bookmark,
+  schemeTags: string[],
+  isSchemeTag: (t: string) => boolean,
+  noteLine?: string,
+): Promise<string[]> {
+  const tags = [...b.tags.filter((t) => !isSchemeTag(t)), ...schemeTags];
+  const body: { tags: string[]; note?: string } = { tags };
+  const line = noteLine?.trim();
+  if (line) body.note = b.note.trim() ? `${b.note.trimEnd()}
+${line}` : line;
+  await call("PUT", `raindrop/${b.id}`, body);
+  return tags;
 }
