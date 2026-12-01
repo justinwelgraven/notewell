@@ -1075,3 +1075,14 @@ html.vv-tracked .review { top: var(--app-top, 0px); bottom: auto; height: var(--
   height: 31px; width: 150px; padding: 0 12px; border-radius: 16px; border: 1px solid var(--green);
   background: var(--surface); color: var(--text); font-size: 13.5px; outline: none;
 }
+
+/* Your own options in the review screen: a small × to delete the tag (shown on hover / always on touch). */
+.review-opt { position: relative; display: inline-flex; }
+.review-opt-delete {
+  position: absolute; top: -6px; right: -6px; width: 18px; height: 18px; border-radius: 50%;
+  display: grid; place-items: center; background: var(--surface); color: var(--text-2);
+  border: 1px solid var(--border-2); opacity: 0; pointer-events: none; transition: opacity 0.12s;
+}
+.review-opt:hover .review-opt-delete, .review-opt-delete:focus-visible { opacity: 1; pointer-events: auto; }
+.review-opt-delete:hover { color: var(--danger); border-color: var(--danger); }
+@media (hover: none) { .review-opt-delete { opacity: 1; pointer-events: auto; } }

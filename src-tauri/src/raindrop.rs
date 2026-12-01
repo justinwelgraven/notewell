@@ -36,7 +36,7 @@ pub struct RaindropResponse {
     body: String,
 }
 
-/// One call to https://api.raindrop.io/rest/v1/<path>. `method` is GET or PUT.
+/// One call to https://api.raindrop.io/rest/v1/<path>. `method` is GET, PUT or DELETE.
 #[tauri::command]
 pub async fn raindrop_request(method: String, path: String, body: Option<String>) -> Result<RaindropResponse, String> {
     let token = read_token().ok_or("not connected")?;
@@ -52,6 +52,11 @@ pub async fn raindrop_request(method: String, path: String, body: Option<String>
         "GET" => client.get(&url),
         "PUT" => client
             .put(&url)
+            .header("Content-Type", "application/json")
+            .body(body.unwrap_or_else(|| "{}".into())),
+        // Only used to remove tags (DELETE tags with {"tags": [...]}).
+        "DELETE" => client
+            .delete(&url)
             .header("Content-Type", "application/json")
             .body(body.unwrap_or_else(|| "{}".into())),
         _ => return Err(format!("unsupported method {method}")),

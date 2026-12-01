@@ -1,10 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { allTags, bookmarksPage, collectionIdByName, collectionNames, saveReviewTags, withoutNotewellLines, type Bookmark } from "../lib/raindrop";
+import { allTags, bookmarksPage, collectionIdByName, collectionNames, deleteTagEverywhere, saveReviewTags, withoutNotewellLines, type Bookmark, type TagCount } from "../lib/raindrop";
 import {
   ENERGIES,
+  MAX_FORMATS,
   MAX_GENRES,
-  MAX_KINDS,
   MAX_MOODS,
+  MAX_SUBJECTS,
+  ROW_MAX,
+  ROW_PREFIX,
+  BUILT_IN,
+  optionLabel,
   normalizeOption,
   rowOptions,
   type Row,
@@ -22,6 +27,7 @@ import { parseEmbed } from "../lib/embeds";
 import { openExternal } from "../lib/storage";
 import { Icon } from "./Icon";
 import ReviewNoteField from "./ReviewNoteField";
+import { ConfirmDialog } from "./Menu";
 
 /**
  * Friday review mode: goes through saved Raindrop.io links that don't have a genre yet, one at a time.
@@ -43,7 +49,6 @@ function playerSrc(link: string): string | null {
   return null;
 }
 
-const label = (s: string) => s.replace(/-/g, " ").replace(/\bhiphop\b/, "hip-hop").replace(/^food drink$/, "food & drink");
 
 /** "+" at the end of a row: type a new option, Enter adds and selects it, Esc cancels. */
 function AddOption({ onAdd }: { onAdd: (name: string) => void }) {
@@ -100,12 +105,39 @@ export default function ReviewLinks({ onClose, onToast }: { onClose: () => void;
   const [reviewedCount, setReviewedCount] = useState(0);
   const [skipped, setSkipped] = useState<Set<number>>(loadSkipped);
   // Your own options: from your Raindrop tags (g/…, m/…, k/…) plus any added with "+" this session.
-  const [raindropTags, setRaindropTags] = useState<string[]>([]);
-  const [added, setAdded] = useState<Record<Row, string[]>>({ genres: [], moods: [], kinds: [] });
+  const [raindropTags, setRaindropTags] = useState<TagCount[]>([]);
+  const [added, setAdded] = useState<Record<Row, string[]>>({ genres: [], moods: [], formats: [], subjects: [] });
   useEffect(() => {
     allTags().then(setRaindropTags).catch(() => {});
   }, []);
-  const limits: Record<Row, number> = { genres: MAX_GENRES, moods: MAX_MOODS, kinds: MAX_KINDS };
+  const limits = ROW_MAX;
+  // Deleting one of your own options: removes its tag from every link in Raindrop (after confirming).
+  const [deleting, setDeleting] = useState<{ row: Row; option: string; tag: string; count: number } | null>(null);
+  const askDelete = (row: Row, option: string) => {
+    const tag = `${ROW_PREFIX[row]}/${option}`;
+    // Old Kind tags (k/automotive) count for Subject too.
+    const tags = row === "subjects" ? [tag, `k/${option}`] : [tag];
+    const count = raindropTags.filter((t) => tags.includes(t.name.toLowerCase())).reduce((n, t) => n + t.count, 0);
+    setDeleting({ row, option, tag, count });
+  };
+  const doDelete = async () => {
+    if (!deleting) return;
+    const { row, option, tag } = deleting;
+    setDeleting(null);
+    const names = raindropTags.map((t) => t.name).filter((n) => [tag, row === "subjects" ? `k/${option}` : ""].includes(n.toLowerCase()));
+    try {
+      for (const n of names) await deleteTagEverywhere(n);
+      setRaindropTags((ts) => ts.filter((t) => !names.includes(t.name)));
+      setAdded((a) => ({ ...a, [row]: a[row].filter((o) => o !== option) }));
+      setChoice((c) => ({ ...c, [row]: c[row].filter((o) => o !== option) }));
+      // Links still waiting in the queue lose the tag too.
+      setQueue((q) => q.map((b) => ({ ...b, tags: b.tags.filter((t) => !names.includes(t)) })));
+      onToast(`Deleted “${optionLabel(option)}”${names.length ? " from your links in Raindrop" : ""}`);
+    } catch (e) {
+      onToast(`Couldn't delete “${optionLabel(option)}”: ${e instanceof Error ? e.message : e}`);
+    }
+  };
+
   const addOption = (row: Row, raw: string) => {
     const name = normalizeOption(raw);
     if (!name) return;
@@ -342,7 +374,8 @@ export default function ReviewLinks({ onClose, onToast }: { onClose: () => void;
               [
                 ["genres", "Genre", `up to ${MAX_GENRES}`],
                 ["moods", "Mood", `up to ${MAX_MOODS}`],
-                ["kinds", "Kind", `up to ${MAX_KINDS} — format and/or sector`],
+                ["formats", "Format", `up to ${MAX_FORMATS}`],
+                ["subjects", "Subject", `up to ${MAX_SUBJECTS}`],
               ] as [Row, string, string][]
             ).map(([row, title, hint]) => (
               <div className="review-row" key={row}>
@@ -350,14 +383,20 @@ export default function ReviewLinks({ onClose, onToast }: { onClose: () => void;
                   {title} <small>{hint}</small>
                 </h3>
                 <div className="review-chips">
-                  {rowOptions(row, raindropTags, added[row]).map((o) => (
-                    <button
-                      key={o}
-                      className={`review-chip${choice[row].includes(o) ? " is-on" : ""}`}
-                      onClick={() => setChoice((c) => ({ ...c, [row]: toggleLimited(c[row], o, limits[row]) }))}
-                    >
-                      {label(o)}
-                    </button>
+                  {rowOptions(row, raindropTags.map((t) => t.name), added[row]).map((o) => (
+                    <span key={o} className={`review-opt${BUILT_IN[row].includes(o) ? "" : " is-own"}`}>
+                      <button
+                        className={`review-chip${choice[row].includes(o) ? " is-on" : ""}`}
+                        onClick={() => setChoice((c) => ({ ...c, [row]: toggleLimited(c[row], o, limits[row]) }))}
+                      >
+                        {optionLabel(o)}
+                      </button>
+                      {!BUILT_IN[row].includes(o) && (
+                        <button className="review-opt-delete" title={`Delete “${optionLabel(o)}”`} aria-label={`Delete ${optionLabel(o)}`} onClick={() => askDelete(row, o)}>
+                          <Icon name="x" size={10} />
+                        </button>
+                      )}
+                    </span>
                   ))}
                   <AddOption onAdd={(name) => addOption(row, name)} />
                 </div>
@@ -377,11 +416,11 @@ export default function ReviewLinks({ onClose, onToast }: { onClose: () => void;
               <div>
                 <h3>Extra</h3>
                 <div className="review-chips">
-                  <button className={`review-chip${choice.sfx ? " is-on" : ""}`} onClick={() => setChoice((c) => ({ ...c, sfx: !c.sfx }))} title="Saved for the sound design">
-                    sound design
-                  </button>
                   <button className={`review-chip${choice.mix ? " is-on" : ""}`} onClick={() => setChoice((c) => ({ ...c, mix: !c.mix }))} title="Saved for the mix">
                     mix
+                  </button>
+                  <button className={`review-chip${choice.sfx ? " is-on" : ""}`} onClick={() => setChoice((c) => ({ ...c, sfx: !c.sfx }))} title="Saved for the sound design">
+                    sound design
                   </button>
                 </div>
               </div>
@@ -412,6 +451,19 @@ export default function ReviewLinks({ onClose, onToast }: { onClose: () => void;
         </div>
       )}
 
+      {deleting && (
+        <ConfirmDialog
+          title={`Delete “${optionLabel(deleting.option)}”?`}
+          message={
+            deleting.count
+              ? `The tag ${deleting.tag} is removed from ${deleting.count} link${deleting.count === 1 ? "" : "s"} in Raindrop.io. The links themselves stay. This can't be undone.`
+              : "It isn't on any link yet, so it's only removed from this list."
+          }
+          confirmText="Delete tag"
+          onCancel={() => setDeleting(null)}
+          onConfirm={() => void doDelete()}
+        />
+      )}
       <footer className="review-foot">
         <button className="btn btn-secondary" onClick={back} disabled={!history.length} title="Back (←)">
           <Icon name="chevronLeft" size={15} /> Back

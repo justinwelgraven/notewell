@@ -61,7 +61,7 @@ export class RaindropError extends Error {
   }
 }
 
-async function call<T>(method: "GET" | "PUT", path: string, body?: unknown): Promise<T> {
+async function call<T>(method: "GET" | "PUT" | "DELETE", path: string, body?: unknown): Promise<T> {
   let status: number;
   let text: string;
   if (isTauri) {
@@ -287,8 +287,20 @@ export async function collectionIdByName(name: string): Promise<number | null> {
   return find(await collectionNames());
 }
 
-/** All tag names in the user's Raindrop (used to show their own review options). */
-export async function allTags(): Promise<string[]> {
-  const r = await call<{ items: { _id: string }[] }>("GET", "tags");
-  return r.items.map((t) => t._id);
+export interface TagCount {
+  name: string;
+  /** How many links have this tag. */
+  count: number;
+}
+
+/** All tags in the user's Raindrop, with how many links use each (for their own review options). */
+export async function allTags(): Promise<TagCount[]> {
+  const r = await call<{ items: { _id: string; count?: number }[] }>("GET", "tags");
+  return r.items.map((t) => ({ name: t._id, count: t.count ?? 0 }));
+}
+
+/** Removes a tag from every link in Raindrop (the links themselves stay). Can't be undone. */
+export async function deleteTagEverywhere(name: string): Promise<void> {
+  // No collection id = every collection (Raindrop docs: the id only narrows it down).
+  await call("DELETE", "tags", { tags: [name] });
 }
