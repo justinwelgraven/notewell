@@ -21,9 +21,9 @@ describe("review tags", () => {
   });
 
   it("choice ↔ tags round trip", () => {
-    const c = { genres: ["hiphop", "trap"], moods: ["upbeat"], kinds: ["commercial", "automotive"], energy: "high", rating: 4, sfx: true };
+    const c = { genres: ["hiphop", "trap"], moods: ["upbeat"], kinds: ["commercial", "automotive"], energy: "high", rating: 4, sfx: true, mix: true };
     const tags = tagsFromChoice(c);
-    expect(tags).toEqual(["g/hiphop", "g/trap", "m/upbeat", "k/commercial", "k/automotive", "e/high", "★4", "s/sfx"]);
+    expect(tags).toEqual(["g/hiphop", "g/trap", "m/upbeat", "k/commercial", "k/automotive", "e/high", "★4", "s/sfx", "s/mix"]);
     expect(choiceFromTags([...tags, "nike"])).toEqual(c);
     expect(tagsFromChoice(emptyChoice())).toEqual([]);
   });

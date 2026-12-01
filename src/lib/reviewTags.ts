@@ -39,7 +39,8 @@ export const ratingTag = (n: number) => `★${n}`;
 /** Where reviewed links go in Raindrop (collections with exactly these names). */
 export const TOP_COLLECTION = "AAA"; // 5 stars
 export const READ_COLLECTION = "Read"; // rated 1–4 stars, or has a note
-export const SFX_TAG = "s/sfx";
+export const SFX_TAG = "s/sfx"; // saved for the sound design
+export const MIX_TAG = "s/mix"; // saved for the mix
 export const NOT_USEFUL_TAG = "x/not-useful";
 
 /** Tags that belong to this scheme (replaced when saving); anything else on a link is left alone. */
@@ -81,9 +82,10 @@ export interface ReviewChoice {
   /** 1–5 stars, or none. */
   rating: number | null;
   sfx: boolean;
+  mix: boolean;
 }
 
-export const emptyChoice = (): ReviewChoice => ({ genres: [], moods: [], kinds: [], energy: null, rating: null, sfx: false });
+export const emptyChoice = (): ReviewChoice => ({ genres: [], moods: [], kinds: [], energy: null, rating: null, sfx: false, mix: false });
 
 /** The scheme tags a link already has, as a choice (for going back, or links tagged before). */
 export function choiceFromTags(tags: string[]): ReviewChoice {
@@ -97,6 +99,7 @@ export function choiceFromTags(tags: string[]): ReviewChoice {
     energy: ENERGIES.find((e) => lower.includes(`e/${e}`)) ?? null,
     rating: r ? Number(r[1]) : null,
     sfx: lower.includes(SFX_TAG),
+    mix: lower.includes(MIX_TAG),
   };
 }
 
@@ -108,6 +111,7 @@ export function tagsFromChoice(c: ReviewChoice): string[] {
     ...(c.energy ? [energyTag(c.energy)] : []),
     ...(c.rating ? [ratingTag(c.rating)] : []),
     ...(c.sfx ? [SFX_TAG] : []),
+    ...(c.mix ? [MIX_TAG] : []),
   ];
 }
 

@@ -364,23 +364,6 @@ export default function ReviewLinks({ onClose, onToast }: { onClose: () => void;
                 </div>
               </div>
             ))}
-            <div className="review-row">
-              <h3>Rating <small>5 stars → AAA · 1–4 stars or a note → Read</small></h3>
-              <div className="review-stars" role="radiogroup" aria-label="Rating">
-                {[1, 2, 3, 4, 5].map((n) => (
-                  <button
-                    key={n}
-                    role="radio"
-                    aria-checked={choice.rating === n}
-                    className={`review-star${choice.rating && n <= choice.rating ? " is-on" : ""}`}
-                    title={`${n} star${n > 1 ? "s" : ""} (${n})${choice.rating === n ? " — click again to clear" : ""}`}
-                    onClick={() => setChoice((c) => ({ ...c, rating: c.rating === n ? null : n }))}
-                  >
-                    <Icon name="star" size={22} filled={!!choice.rating && n <= choice.rating} />
-                  </button>
-                ))}
-              </div>
-            </div>
             <div className="review-row review-row-inline">
               <div>
                 <h3>Energy</h3>
@@ -398,7 +381,27 @@ export default function ReviewLinks({ onClose, onToast }: { onClose: () => void;
                   <button className={`review-chip${choice.sfx ? " is-on" : ""}`} onClick={() => setChoice((c) => ({ ...c, sfx: !c.sfx }))} title="Saved for the sound design">
                     sound design <kbd>F</kbd>
                   </button>
+                  <button className={`review-chip${choice.mix ? " is-on" : ""}`} onClick={() => setChoice((c) => ({ ...c, mix: !c.mix }))} title="Saved for the mix">
+                    mix
+                  </button>
                 </div>
+              </div>
+            </div>
+            <div className="review-row">
+              <h3>Rating <small>5 stars → AAA · 1–4 stars or a note → Read</small></h3>
+              <div className="review-stars" role="radiogroup" aria-label="Rating">
+                {[1, 2, 3, 4, 5].map((n) => (
+                  <button
+                    key={n}
+                    role="radio"
+                    aria-checked={choice.rating === n}
+                    className={`review-star${choice.rating && n <= choice.rating ? " is-on" : ""}`}
+                    title={`${n} star${n > 1 ? "s" : ""} (${n})${choice.rating === n ? " — click again to clear" : ""}`}
+                    onClick={() => setChoice((c) => ({ ...c, rating: c.rating === n ? null : n }))}
+                  >
+                    <Icon name="star" size={22} filled={!!choice.rating && n <= choice.rating} />
+                  </button>
+                ))}
               </div>
             </div>
             <ReviewNoteField
