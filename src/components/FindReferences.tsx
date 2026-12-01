@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { allTags, type Bookmark } from "../lib/raindrop";
 import { loadAllLinks } from "../lib/reviewScan";
 import { emptyFilter, findReferences, isEmptyFilter, type RefFilter } from "../lib/findRefs";
@@ -6,6 +6,9 @@ import { ENERGIES, choiceFromTags, optionLabel, rowOptions, type Row } from "../
 import { parseEmbed } from "../lib/embeds";
 import { openExternal } from "../lib/storage";
 import { Icon } from "./Icon";
+import { useEdgeSwipe } from "../lib/gestures";
+
+const isTouch = typeof window !== "undefined" && window.matchMedia("(pointer: coarse)").matches;
 
 /**
  * Find references: when a brief comes in, click genre / mood / format / subject (+ rating, extras)
@@ -84,9 +87,17 @@ export default function FindReferences({
     setFilter((f) => ({ ...f, [row]: f[row].includes(o) ? f[row].filter((x) => x !== o) : [...f[row], o] }));
   const pickedLinks = (all ?? []).filter((b) => picked.has(b.id));
 
+  // Phones: swipe in from the left edge to go back (like a note).
+  const rootRef = useRef<HTMLDivElement>(null);
+  useEdgeSwipe(rootRef, onClose, isTouch, true);
+
   return (
-    <div className="review refs" role="dialog" aria-label="Find references">
+    <div className="review refs" role="dialog" aria-label="Find references" ref={rootRef}>
       <header className="review-head">
+        <button className="ep-back review-back" onClick={onClose} aria-label="Back to notes">
+          <Icon name="chevronLeft" size={22} />
+          <span>Notes</span>
+        </button>
         <div className="review-title">
           <Icon name="search" size={18} />
           <h2>Find references</h2>
@@ -94,7 +105,7 @@ export default function FindReferences({
         <span className="review-count">
           {all ? `${results.length.toLocaleString()} match${results.length === 1 ? "" : "es"}` : `Loading your links… ${loaded ? loaded.toLocaleString() : ""}`}
         </span>
-        <button className="ep-icon-btn" onClick={onClose} title="Close (Esc)">
+        <button className="ep-icon-btn review-close" onClick={onClose} title="Close (Esc)">
           <Icon name="x" size={18} />
         </button>
       </header>

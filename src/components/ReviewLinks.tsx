@@ -29,6 +29,9 @@ import {
 import { parseEmbed } from "../lib/embeds";
 import { openExternal } from "../lib/storage";
 import { Icon } from "./Icon";
+import { useEdgeSwipe } from "../lib/gestures";
+
+const isTouch = typeof window !== "undefined" && window.matchMedia("(pointer: coarse)").matches;
 import ReviewNoteField from "./ReviewNoteField";
 import { ConfirmDialog } from "./Menu";
 
@@ -396,6 +399,10 @@ ${noteLine}`.trim() : b.note });
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
+  // Phones: swipe in from the left edge to go back (like a note).
+  const rootRef = useRef<HTMLDivElement>(null);
+  useEdgeSwipe(rootRef, onClose, isTouch, true);
+
   const rawSrc = current ? playerSrc(current.link) : null;
   const src = rawSrc ? withPlayerApi(rawSrc) : null;
   const provider = src ? providerOf(src) : null;
@@ -416,8 +423,12 @@ ${noteLine}`.trim() : b.note });
     : `Counting links… ${scanLoaded ? scanLoaded.toLocaleString() : ""}`;
 
   return (
-    <div className="review" role="dialog" aria-label="Review saved links">
+    <div className="review" role="dialog" aria-label="Review saved links" ref={rootRef}>
       <header className="review-head">
+        <button className="ep-back review-back" onClick={onClose} aria-label="Back to notes">
+          <Icon name="chevronLeft" size={22} />
+          <span>Notes</span>
+        </button>
         <div className="review-title">
           <Icon name="video" size={18} />
           <h2>Review saved links</h2>
@@ -456,7 +467,7 @@ ${noteLine}`.trim() : b.note });
             Duplicates ({scan.duplicates.length})
           </button>
         )}
-        <button className="ep-icon-btn" onClick={onClose} title="Close (Esc)">
+        <button className="ep-icon-btn review-close" onClick={onClose} title="Close (Esc)">
           <Icon name="x" size={18} />
         </button>
       </header>

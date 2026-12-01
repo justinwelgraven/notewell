@@ -1110,6 +1110,16 @@ html.vv-tracked .review { top: var(--app-top, 0px); bottom: auto; height: var(--
 .review-dup-text span { color: var(--text-3); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .review { position: fixed; }
 @media (max-width: 900px) { .review-search { width: 120px; } .review-head { flex-wrap: wrap; } }
+/* Back: a "‹ Notes" button on the left on phones / touch (the × on the right can sit under the iPhone
+   Duo's side status strip, or wrap out of sight); the × stays on desktop. */
+.review-back { display: none; }
+@media (max-width: 900px), (pointer: coarse) {
+  .review-back { display: flex; min-height: 44px; margin-left: -6px; flex-shrink: 0; }
+  .review-close { display: none; }
+  .review-head .review-title { min-width: 0; }
+  .review-head .review-title h2 { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+}
+html.side-status .review-head { padding-right: var(--side-w); }
 
 /* ---- Find references (components/FindReferences.tsx) ---- */
 .refs-body { flex: 1; min-height: 0; display: flex; }
