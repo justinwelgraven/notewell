@@ -1,4 +1,23 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+
+const EDGE = 10; // px kept free between a menu and the window edge
+
+/**
+ * Keeps an open menu inside the window: caps its height to the space left below it (or above it,
+ * for menus that open upwards) and lets it scroll when the content is taller.
+ */
+function fitToWindow(panel: HTMLElement) {
+  panel.style.maxHeight = "";
+  panel.style.overflowY = "";
+  const r = panel.getBoundingClientRect();
+  const viewH = window.visualViewport?.height ?? window.innerHeight;
+  const opensUp = getComputedStyle(panel).bottom !== "auto" && getComputedStyle(panel).top === "auto";
+  const room = Math.floor(opensUp ? r.bottom - EDGE : viewH - r.top - EDGE);
+  if (r.height > room) {
+    panel.style.maxHeight = `${Math.max(room, 120)}px`;
+    panel.style.overflowY = "auto";
+  }
+}
 
 /** A button that toggles a small dropdown panel; closes on outside click or Escape. */
 export function Dropdown({
@@ -20,6 +39,27 @@ export function Dropdown({
 }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
+
+  // Fit the menu in the window when it opens, and again if the window changes size.
+  useLayoutEffect(() => {
+    const panel = panelRef.current;
+    if (!open || !panel) return;
+    const fit = () => fitToWindow(panel);
+    fit();
+    // Content that grows after opening (e.g. a Settings section expanding) gets re-fitted too.
+    const ro = new ResizeObserver(() => {
+      if (!panel.style.maxHeight) fit();
+    });
+    Array.from(panel.children).forEach((c) => ro.observe(c));
+    window.addEventListener("resize", fit);
+    window.visualViewport?.addEventListener("resize", fit);
+    return () => {
+      ro.disconnect();
+      window.removeEventListener("resize", fit);
+      window.visualViewport?.removeEventListener("resize", fit);
+    };
+  }, [open]);
 
   useEffect(() => {
     if (!open) return;
@@ -47,7 +87,11 @@ export function Dropdown({
       >
         {trigger}
       </button>
-      {open && <div className={`dropdown-panel align-${align}`}>{children(() => setOpen(false))}</div>}
+      {open && (
+        <div ref={panelRef} className={`dropdown-panel align-${align}`}>
+          {children(() => setOpen(false))}
+        </div>
+      )}
     </div>
   );
 }
