@@ -122,10 +122,11 @@ export function mergeNoteEdits(base: Note, local: Note, remote: Note): Note | nu
   const starred = pick(base.starred, local.starred, remote.starred);
   const pinned = pick(!!base.pinned, !!local.pinned, !!remote.pinned);
   const trashedAt = pick(base.trashedAt, local.trashedAt, remote.trashedAt);
+  const remindAt = pick(base.remindAt ?? null, local.remindAt ?? null, remote.remindAt ?? null);
   const content = base.content && local.content && remote.content
     ? mergeNode(base.content, local.content, remote.content)
     : pick(base.content, local.content, remote.content);
-  if ([title, notebookId, starred, pinned, trashedAt, content].includes(CONFLICT)) return null;
+  if ([title, notebookId, starred, pinned, trashedAt, remindAt, content].includes(CONFLICT)) return null;
   const body = content as J | null;
   return {
     ...local,
@@ -134,6 +135,7 @@ export function mergeNoteEdits(base: Note, local: Note, remote: Note): Note | nu
     starred: starred as boolean,
     pinned: pinned as boolean,
     trashedAt: trashedAt as number | null,
+    remindAt: remindAt as number | null,
     content: body,
     text: docText(body),
     thumb: findThumb(body),

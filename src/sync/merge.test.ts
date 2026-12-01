@@ -114,6 +114,13 @@ describe("merging a note edited on two devices", () => {
     expect(mergeNoteEdits(base, a, b)!.updatedAt).toBeGreaterThan(30);
   });
 
+  it("a reminder set on one device, the text edited on the other", () => {
+    const remindAt = Date.UTC(2026, 11, 5, 9);
+    const m = mergeNoteEdits(base, { ...base, remindAt }, note([P("one"), IMG("x"), P("two"), IMG("y"), P("three!")]))!;
+    expect(m.remindAt).toBe(remindAt);
+    expect(body(m)).toEqual(["one", "IMG:x", "two", "IMG:y", "three!"]);
+  });
+
   it("pinned on one device, starred on the other", () => {
     const m = mergeNoteEdits(base, { ...base, pinned: true }, { ...base, starred: true })!;
     expect([m.pinned, m.starred]).toEqual([true, true]);

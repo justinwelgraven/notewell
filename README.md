@@ -24,6 +24,15 @@ Built with [Tauri 2](https://tauri.app) (native shell) + React + [TipTap](https:
   every device). The note field spell-checks English + Dutch; Shift+Enter starts a new line.
 - Saved links you link into a note get the tag `in-notewell` in Raindrop (old "Notewell: …" note lines are tidied away)
   Then in Raindrop a brief is one search, e.g. `#g/hiphop #m/upbeat #e/high`
+- Find references (with Raindrop.io): pick genre / mood / format / subject / energy / rating → matching saved links, best rated
+  first, playable in place; tick the ones that fit and "Create note" makes a note with them as cards
+- Review links extras: show new, already tagged (re-review) or all links, per collection or a Raindrop search; progress
+  ("… without genre · … this week"); Duplicates (same video saved twice → keep one, tags and notes merged); Mark moment (T)
+  writes the video's current time into the note, and times in a note are clickable to jump there
+- Note filters: the filter button above the note list narrows by notebook, tag and when it was edited
+- Reminders: ⋯ → Set reminder… (later today, tomorrow, next Monday, a week, or any date); Reminders in the sidebar shows them,
+  with a red count when due, and a notice pops up when one comes due
+- Audio clips: Insert → Audio file, or paste / drag an MP3, WAV, M4A … into a note (up to 25 MB each); synced like pictures
 - Notebook stacks: ⋯ next to a notebook → Add to stack… groups notebooks, Evernote-style
 - Paste a website link → preview card (title, description, image). On the web/iPhone version the preview comes from Microlink (a public link-preview service, which sees the pasted link)
 - Paste a YouTube or Spotify link → embedded player

@@ -51,6 +51,8 @@ function block(node: PMNode, wa: boolean): string[] {
       return [node.attrs.url ?? ""];
     case "noteImage":
       return []; // pictures can't go into plain text
+    case "noteAudio":
+      return [`[audio: ${node.attrs.name || "clip"}]`];
     default:
       return node.isTextblock ? inline(node.content, wa).split("\n") : blocks(node.content, wa);
   }

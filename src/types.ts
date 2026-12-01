@@ -13,6 +13,8 @@ export interface Note {
   starred: boolean;
   /** Shown at the top of the note list. */
   pinned?: boolean;
+  /** Reminder: when (ms), or none. Synced like the rest of the note. */
+  remindAt?: number | null;
   trashedAt: number | null;
   createdAt: number;
   updatedAt: number;
@@ -59,6 +61,15 @@ export type View =
   | { kind: "shortcuts" }
   | { kind: "notebook"; id: string }
   | { kind: "tag"; tag: string }
-  | { kind: "trash" };
+  | { kind: "trash" }
+  | { kind: "reminders" };
+
+/** Narrows the note list (search filters). */
+export interface NoteFilter {
+  notebookId: string | null;
+  tag: string | null;
+  /** Edited within … */
+  since: "any" | "today" | "7d" | "30d" | "year";
+}
 
 export type SortMode = "updated" | "created" | "title";

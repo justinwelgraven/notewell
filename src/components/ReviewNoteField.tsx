@@ -1,4 +1,5 @@
-import { EditorContent, useEditor } from "@tiptap/react";
+import { useEffect } from "react";
+import { EditorContent, useEditor, type Editor } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import { Placeholder } from "@tiptap/extensions";
 import { NativeSpell, nativeSpellcheck } from "../editor/NativeSpell";
@@ -10,7 +11,16 @@ import { isMac } from "../lib/keys";
  * right-click suggestions); on Mac/iPhone the system checker, which detects the language itself.
  * Enter saves & goes to the next link (handled by the review screen); Shift+Enter starts a new line.
  */
-export default function ReviewNoteField({ onChange, placeholder }: { onChange: (text: string) => void; placeholder: string }) {
+export default function ReviewNoteField({
+  onChange,
+  placeholder,
+  onEditor,
+}: {
+  onChange: (text: string) => void;
+  placeholder: string;
+  /** Gives the review screen the editor, so "Mark moment" can add a line. */
+  onEditor?: (editor: Editor | null) => void;
+}) {
   const editor = useEditor({
     extensions: [
       StarterKit.configure({
@@ -47,6 +57,11 @@ export default function ReviewNoteField({ onChange, placeholder }: { onChange: (
     },
     onUpdate: ({ editor: ed }) => onChange(ed.getText({ blockSeparator: "\n" })),
   });
+  useEffect(() => {
+    onEditor?.(editor);
+    return () => onEditor?.(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editor]);
   return (
     <div className="review-note" onMouseDown={(e) => {
       // Clicking the empty part of the box puts the cursor in the text.

@@ -1,5 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { allTags, bookmarksPage, collectionIdByName, collectionNames, deleteTagEverywhere, saveReviewTags, withoutNotewellLines, type Bookmark, type TagCount } from "../lib/raindrop";
+import { allTags, bookmarksPage, collectionIdByName, collectionNames, deleteTagEverywhere, mergeDuplicates, saveReviewTags, withoutNotewellLines, type Bookmark, type TagCount } from "../lib/raindrop";
+import { addReviewedThisWeek, forgetCachedLinks, reviewedThisWeek, scanAll, updateCachedLink, type ScanResult } from "../lib/reviewScan";
+import { connectPlayer, formatTime, providerOf, timesIn, withPlayerApi } from "../lib/playerControl";
+import type { Editor } from "@tiptap/react";
 import {
   ENERGIES,
   MAX_FORMATS,
@@ -32,7 +35,9 @@ import { ConfirmDialog } from "./Menu";
 /**
  * Friday review mode: goes through saved Raindrop.io links that don't have a genre yet, one at a time.
  * Watch / listen, click genre + mood (+ energy), and "Save & next" writes the tags to Raindrop.
- * Keys: Enter save & next · S skip · X not useful · ← back · 1–5 rating · L/M/H energy.
+ * Keys: Enter save & next · S skip · X not useful · ← back · 1–5 rating · L/M/H energy · T mark moment.
+ * Show: new links (no genre yet), already tagged ones (re-review), or all; optionally narrowed by a
+ * collection and a Raindrop search. A background pass counts what's left and finds duplicates.
  * On save, 5 stars move the link to the "AAA" collection; otherwise a rating (1–4 stars) or a note moves it to "Read".
  */
 
@@ -92,8 +97,33 @@ interface Done {
   saved: boolean;
 }
 
+type Mode = "new" | "tagged" | "all";
+const MODE_LABEL: Record<Mode, string> = { new: "New (no genre yet)", tagged: "Already tagged", all: "All links" };
+
 export default function ReviewLinks({ onClose, onToast }: { onClose: () => void; onToast: (text: string) => void }) {
   const [collection, setCollection] = useState(0);
+  const [mode, setMode] = useState<Mode>("new");
+  const [searchDraft, setSearchDraft] = useState("");
+  const [search, setSearch] = useState("");
+  // Progress + duplicates (one background pass over all links).
+  const [scan, setScan] = useState<ScanResult | null>(null);
+  const [scanLoaded, setScanLoaded] = useState(0);
+  const [weekCount, setWeekCount] = useState(reviewedThisWeek);
+  const [dupOpen, setDupOpen] = useState(false);
+  const [merging, setMerging] = useState<{ keep: Bookmark; group: Bookmark[] } | null>(null);
+  useEffect(() => {
+    let live = true;
+    scanAll((n) => live && setScanLoaded(n))
+      .then((r) => live && setScan(r))
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, []);
+  // The player, for "mark moment" and jumping to marked times.
+  const playerRef = useRef<HTMLIFrameElement>(null);
+  const player = useRef<ReturnType<typeof connectPlayer> | null>(null);
+  const noteEditor = useRef<Editor | null>(null);
   const [collections, setCollections] = useState<[number, string][]>([]);
   const [queue, setQueue] = useState<Bookmark[]>([]);
   const [loading, setLoading] = useState(true);
@@ -169,10 +199,12 @@ export default function ReviewLinks({ onClose, onToast }: { onClose: () => void;
       let found = 0;
       // Keep paging until a handful of untagged links are found (older pages may all be tagged already).
       while (found < 8) {
-        const { items, done } = await bookmarksPage(page.current, collection);
+        const { items, done } = await bookmarksPage(page.current, collection, search);
         if (gen !== generation.current) return; // started over meanwhile
         page.current++;
-        const fresh = items.filter((b) => !seen.current.has(b.id) && !isReviewed(b) && !skipped.has(b.id));
+        const wanted = (b: Bookmark) =>
+          mode === "new" ? !isReviewed(b) && !skipped.has(b.id) : mode === "tagged" ? isReviewed(b) && !b.tags.includes(NOT_USEFUL_TAG) : true;
+        const fresh = items.filter((b) => !seen.current.has(b.id) && wanted(b));
         items.forEach((b) => seen.current.add(b.id));
         found += fresh.length;
         if (fresh.length) setQueue((q) => [...q, ...fresh]);
@@ -190,9 +222,9 @@ export default function ReviewLinks({ onClose, onToast }: { onClose: () => void;
         setLoading(false);
       }
     }
-  }, [collection, skipped]);
+  }, [collection, skipped, mode, search]);
 
-  // Start over when the collection changes.
+  // Start over when the collection, mode or search changes.
   useEffect(() => {
     generation.current++;
     loadingRef.current = false;
@@ -202,7 +234,7 @@ export default function ReviewLinks({ onClose, onToast }: { onClose: () => void;
     setAllLoaded(false);
     void loadMore();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [collection]);
+  }, [collection, mode, search]);
 
   useEffect(() => {
     collectionNames()
@@ -232,18 +264,24 @@ export default function ReviewLinks({ onClose, onToast }: { onClose: () => void;
     const b = current;
     next({ bookmark: b, tagsBefore: b.tags, saved: true });
     setReviewedCount((n) => n + 1);
+    setWeekCount(addReviewedThisWeek(1));
+    if (!isReviewed(b)) setScan((s) => (s ? { ...s, untagged: Math.max(0, s.untagged - 1) } : s));
     (async () => {
       let target: number | null = null;
       if (moveTo) {
         target = await collectionIdByName(moveTo);
         if (target == null) onToast(`There's no collection called “${moveTo}” in Raindrop.io: tags saved, link not moved.`);
       }
-      await saveReviewTags(b, tags, isSchemeTag, noteLine, target);
+      const savedTags = await saveReviewTags(b, tags, isSchemeTag, noteLine, target);
+      updateCachedLink({ ...b, tags: savedTags, collectionId: target ?? b.collectionId, note: noteLine ? `${withoutNotewellLines(b.note)}
+${noteLine}`.trim() : b.note });
       if (target != null && target !== b.collectionId) setMoved(`Moved to ${moveTo}`);
     })().catch((e) => {
       onToast(`Couldn't save tags for “${b.title.slice(0, 40)}”: ${e instanceof Error ? e.message : e}`);
       setQueue((q) => [b, ...q]); // back in front, so nothing is lost
       setReviewedCount((n) => n - 1);
+      setWeekCount(addReviewedThisWeek(-1));
+      if (!isReviewed(b)) setScan((s) => (s ? { ...s, untagged: s.untagged + 1 } : s));
     });
   };
 
@@ -264,7 +302,11 @@ export default function ReviewLinks({ onClose, onToast }: { onClose: () => void;
     const last = history[history.length - 1];
     if (!last) return;
     setHistory((h) => h.slice(0, -1));
-    if (last.saved) setReviewedCount((n) => Math.max(0, n - 1));
+    if (last.saved) {
+      setReviewedCount((n) => Math.max(0, n - 1));
+      setWeekCount(addReviewedThisWeek(-1));
+      if (!isReviewed({ tags: last.tagsBefore })) setScan((s) => (s ? { ...s, untagged: s.untagged + 1 } : s));
+    }
     if (skipped.has(last.bookmark.id)) {
       const s = new Set(skipped);
       s.delete(last.bookmark.id);
@@ -286,15 +328,48 @@ export default function ReviewLinks({ onClose, onToast }: { onClose: () => void;
     setTimeout(() => void loadMore());
   };
 
+  // ---- Moments: the player's current time into the note ----
+  const markMoment = () => {
+    const ed = noteEditor.current;
+    if (!ed || !player.current) return;
+    const stamp = `${formatTime(player.current.getTime())} — `;
+    const chain = ed.chain().focus("end");
+    (ed.isEmpty ? chain : chain.setHardBreak()).insertContent(stamp).run();
+  };
+
+  // ---- Duplicates: keep one, merge the others into it (they go to Raindrop's Trash) ----
+  const doMerge = async () => {
+    if (!merging) return;
+    const { keep, group } = merging;
+    setMerging(null);
+    const others = group.filter((b) => b.id !== keep.id);
+    try {
+      const merged = await mergeDuplicates(keep, others);
+      const gone = new Set(others.map((b) => b.id));
+      forgetCachedLinks([...gone]);
+      updateCachedLink(merged);
+      const untaggedGone = others.filter((b) => !isReviewed(b)).length;
+      setScan((s) => (s ? { ...s, total: s.total - gone.size, untagged: Math.max(0, s.untagged - untaggedGone), duplicates: s.duplicates.filter((g) => !g.some((b) => b.id === keep.id)) } : s));
+      setQueue((q) => q.filter((b) => !gone.has(b.id)).map((b) => (b.id === keep.id ? merged : b)));
+      onToast(`Kept “${keep.title.slice(0, 40)}”; ${others.length} duplicate${others.length === 1 ? "" : "s"} moved to Raindrop's Trash`);
+    } catch (e) {
+      onToast(`Couldn't merge: ${e instanceof Error ? e.message : e}`);
+    }
+  };
+
   // ---- Keys ----
-  const keyActions = useRef({ saveAndNext, notUseful, skip, back, setChoice, onClose });
-  keyActions.current = { saveAndNext, notUseful, skip, back, setChoice, onClose };
+  const keyActions = useRef({ saveAndNext, notUseful, skip, back, setChoice, onClose, markMoment });
+  keyActions.current = { saveAndNext, notUseful, skip, back, setChoice, onClose, markMoment };
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const a = keyActions.current;
       const t = e.target as HTMLElement | null;
       const typing = !!t && (t.tagName === "INPUT" || t.tagName === "SELECT" || t.tagName === "TEXTAREA" || t.isContentEditable);
-      if (e.key === "Escape") return a.onClose();
+      if (e.key === "Escape") {
+        // A dialog or the duplicates list closes first.
+        if (document.querySelector(".review .modal, .review-dups")) return;
+        return a.onClose();
+      }
       if (e.key === "Enter" && !e.shiftKey) {
         e.preventDefault();
         return a.saveAndNext();
@@ -304,6 +379,7 @@ export default function ReviewLinks({ onClose, onToast }: { onClose: () => void;
       if (k === "s") a.skip();
       else if (k === "x") a.notUseful();
       else if (e.key === "ArrowLeft") a.back();
+      else if (k === "t") a.markMoment();
       else if (/^[1-5]$/.test(k)) a.setChoice((c) => ({ ...c, rating: c.rating === Number(k) ? null : Number(k) }));
       else if (k === "l" || k === "m" || k === "h") a.setChoice((c) => ({ ...c, energy: ENERGIES[["l", "m", "h"].indexOf(k)] }));
       else return;
@@ -313,7 +389,24 @@ export default function ReviewLinks({ onClose, onToast }: { onClose: () => void;
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
-  const src = current ? playerSrc(current.link) : null;
+  const rawSrc = current ? playerSrc(current.link) : null;
+  const src = rawSrc ? withPlayerApi(rawSrc) : null;
+  const provider = src ? providerOf(src) : null;
+  // Connect to the player when a new video loads.
+  useEffect(() => {
+    const el = playerRef.current;
+    if (!el || !provider) return;
+    const c = connectPlayer(el, provider);
+    player.current = c;
+    return () => {
+      c.disconnect();
+      if (player.current === c) player.current = null;
+    };
+  }, [current?.id, provider]);
+  const moments = current ? timesIn(`${withoutNotewellLines(current.note)}\n${note}`) : [];
+  const progress = scan
+    ? `${scan.untagged.toLocaleString()} without genre · ${weekCount} this week`
+    : `Counting links… ${scanLoaded ? scanLoaded.toLocaleString() : ""}`;
 
   return (
     <div className="review" role="dialog" aria-label="Review saved links">
@@ -322,13 +415,40 @@ export default function ReviewLinks({ onClose, onToast }: { onClose: () => void;
           <Icon name="video" size={18} />
           <h2>Review saved links</h2>
         </div>
-        <select className="review-collection" value={collection} onChange={(e) => setCollection(Number(e.target.value))} title="Which links to review">
+        <select className="review-collection" value={mode} onChange={(e) => setMode(e.target.value as Mode)} title="Which links to show">
+          {(Object.keys(MODE_LABEL) as Mode[]).map((m) => (
+            <option key={m} value={m}>{MODE_LABEL[m]}</option>
+          ))}
+        </select>
+        <input
+          className="review-search"
+          placeholder="Search, e.g. #g/hiphop"
+          value={searchDraft}
+          onChange={(e) => setSearchDraft(e.target.value)}
+          onBlur={() => setSearch(searchDraft)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" || e.key === "Escape") {
+              e.preventDefault();
+              e.stopPropagation();
+              if (e.key === "Escape") setSearchDraft(search);
+              else setSearch(searchDraft);
+              (e.target as HTMLInputElement).blur();
+            }
+          }}
+          title="Raindrop search: words, or tags like #g/hiphop #m/upbeat (all must match). Enter to apply."
+        />
+        <select className="review-collection" value={collection} onChange={(e) => setCollection(Number(e.target.value))} title="Which collection">
           <option value={0}>All saved links</option>
           {collections.map(([id, name]) => (
             <option key={id} value={id}>{name}</option>
           ))}
         </select>
-        <span className="review-count">{moved ?? `${reviewedCount} reviewed`}</span>
+        <span className="review-count" title="Links without a genre (all collections) · reviewed this week on this device">{moved ?? progress}</span>
+        {!!scan?.duplicates.length && (
+          <button className="btn btn-secondary btn-sm" onClick={() => setDupOpen(true)} title="The same video saved more than once">
+            Duplicates ({scan.duplicates.length})
+          </button>
+        )}
         <button className="ep-icon-btn" onClick={onClose} title="Close (Esc)">
           <Icon name="x" size={18} />
         </button>
@@ -342,11 +462,15 @@ export default function ReviewLinks({ onClose, onToast }: { onClose: () => void;
               <button className="btn btn-secondary" onClick={() => void loadMore()}>Try again</button>
             </>
           ) : loading ? (
-            <p>Looking for links without a genre…</p>
+            <p>{mode === "new" ? "Looking for links without a genre…" : "Loading links…"}</p>
           ) : (
             <>
-              <p><strong>All done.</strong> Every link here has a genre{skipped.size ? `, apart from ${skipped.size} you skipped` : ""}.</p>
-              {skipped.size > 0 && <button className="btn btn-secondary" onClick={resetSkipped}>Review the skipped links</button>}
+              {mode === "new" ? (
+                <p><strong>All done.</strong> Every link here has a genre{skipped.size ? `, apart from ${skipped.size} you skipped` : ""}.</p>
+              ) : (
+                <p>No {mode === "tagged" ? "tagged " : ""}links here{search ? ` for “${search}”` : ""}.</p>
+              )}
+              {mode === "new" && skipped.size > 0 && <button className="btn btn-secondary" onClick={resetSkipped}>Review the skipped links</button>}
             </>
           )}
         </div>
@@ -355,13 +479,25 @@ export default function ReviewLinks({ onClose, onToast }: { onClose: () => void;
           <section className="review-media">
             {src ? (
               <div className="review-player">
-                <iframe key={current.id} src={src} title={current.title} allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowFullScreen />
+                <iframe ref={playerRef} key={current.id} src={src} title={current.title} allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowFullScreen />
               </div>
             ) : (
               <button className="review-cover" onClick={() => openExternal(current.link)} title="Open the video">
                 {current.cover ? <img src={current.cover} alt="" /> : <Icon name="video" size={40} />}
                 <span className="review-open"><Icon name="external" size={14} /> Open video</span>
               </button>
+            )}
+            {provider && (
+              <div className="review-moments">
+                <button className="btn btn-secondary btn-sm" onClick={markMoment} title="Add the current time to the note (T)">
+                  <Icon name="history" size={14} /> Mark moment <kbd>T</kbd>
+                </button>
+                {moments.map((m) => (
+                  <button key={m.seconds} className="review-moment" onClick={() => player.current?.seek(m.seconds)} title="Jump to this moment">
+                    {m.label}
+                  </button>
+                ))}
+              </div>
             )}
             <div className="review-meta">
               <a href={current.link} onClick={(e) => { e.preventDefault(); void openExternal(current.link); }}>{current.title}</a>
@@ -448,12 +584,51 @@ export default function ReviewLinks({ onClose, onToast }: { onClose: () => void;
             <ReviewNoteField
               key={current.id}
               onChange={setNote}
+              onEditor={(ed) => (noteEditor.current = ed)}
               placeholder="Note (optional) — saved in Raindrop, e.g. “great riser at 0:12”. Shift+Enter: new line"
             />
           </section>
         </div>
       )}
 
+      {dupOpen && scan && (
+        <div className="review-dups" role="dialog" aria-label="Duplicates">
+          <div className="review-dups-head">
+            <h3>Duplicates <small>the same video saved more than once</small></h3>
+            <button className="ep-icon-btn" onClick={() => setDupOpen(false)} title="Close">
+              <Icon name="x" size={16} />
+            </button>
+          </div>
+          {!scan.duplicates.length && <p className="review-dups-empty">No duplicates left.</p>}
+          {scan.duplicates.map((group) => (
+            <div className="review-dup-group" key={group[0].id}>
+              {group.map((b) => (
+                <div className="review-dup" key={b.id}>
+                  {b.cover ? <img src={b.cover} alt="" /> : <span className="review-dup-noimg"><Icon name="video" size={18} /></span>}
+                  <div className="review-dup-text">
+                    <a href={b.link} onClick={(e) => { e.preventDefault(); void openExternal(b.link); }}>{b.title}</a>
+                    <span>
+                      {collections.find(([id]) => id === b.collectionId)?.[1] ?? "Unsorted"}
+                      {b.created ? ` · saved ${new Date(b.created).toLocaleDateString()}` : ""}
+                      {b.tags.length ? ` · ${b.tags.join(", ")}` : ""}
+                    </span>
+                  </div>
+                  <button className="btn btn-secondary btn-sm" onClick={() => setMerging({ keep: b, group })}>Keep this one</button>
+                </div>
+              ))}
+            </div>
+          ))}
+        </div>
+      )}
+      {merging && (
+        <ConfirmDialog
+          title="Keep this one?"
+          message={`“${merging.keep.title.slice(0, 60)}” keeps all tags and notes from its ${merging.group.length - 1} duplicate${merging.group.length === 2 ? "" : "s"}; the duplicate${merging.group.length === 2 ? " goes" : "s go"} to Raindrop's Trash (you can restore from there).`}
+          confirmText="Keep this one"
+          onCancel={() => setMerging(null)}
+          onConfirm={() => void doMerge()}
+        />
+      )}
       {deleting && (
         <ConfirmDialog
           title={`Delete “${optionLabel(deleting.option)}”?`}

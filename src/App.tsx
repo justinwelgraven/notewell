@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { AppData, Note, SortMode, View } from "./types";
+import type { AppData, Note, NoteFilter, SortMode, View } from "./types";
 import { isTauri, loadData, onAppClose, openQuickNote, saveData } from "./lib/storage";
 import { listen } from "@tauri-apps/api/event";
 import { Resizer, useStoredNumber } from "./components/Resizer";
@@ -36,6 +36,9 @@ import { makeBackup, makeMarkdown, restoreBackup } from "./lib/backup";
 import type { BackupUi } from "./components/Sidebar";
 import HistoryDialog from "./components/HistoryDialog";
 import ReviewLinks from "./components/ReviewLinks";
+import ReminderDialog from "./components/ReminderDialog";
+import FindReferences from "./components/FindReferences";
+import { collectionNames, markInNotewell, type Bookmark } from "./lib/raindrop";
 import ErrorBoundary from "./components/ErrorBoundary";
 import { linkedNoteIds, setCurrentNoteForLinks, setNoteLinkSource } from "./editor/NoteLink";
 import { setRaindropNotesSource } from "./lib/raindrop";
@@ -120,6 +123,63 @@ export default function App() {
     setQuickRev((r) => Object.fromEntries([...Object.entries(r), ...ids.map((id) => [id, (r[id] ?? 0) + 1])]));
   const [historyFor, setHistoryFor] = useState<string | null>(null);
   const [reviewOpen, setReviewOpen] = useState(false);
+  // Search filters (notebook / tag / date) and reminders.
+  const [noteFilter, setNoteFilter] = useState<NoteFilter>({ notebookId: null, tag: null, since: "any" });
+  const [reminderFor, setReminderFor] = useState<string | null>(null);
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 30_000);
+    return () => clearInterval(t);
+  }, []);
+  const [findOpen, setFindOpen] = useState(false);
+
+  /** Find references → "Create note": a new note with the picked saved links as cards. */
+  const createReferencesNote = async (title: string, links: Bookmark[]) => {
+    const names = await collectionNames().catch(() => new Map<number, string>());
+    const now = Date.now();
+    const content = {
+      type: "doc",
+      content: [
+        { type: "paragraph", content: [{ type: "text", text: `${links.length} reference${links.length === 1 ? "" : "s"} from your saved links.` }] },
+        ...links.map((b) => ({
+          type: "linkPreview",
+          attrs: {
+            url: b.link,
+            title: b.title,
+            description: b.excerpt || null,
+            image: b.cover,
+            siteName: b.domain,
+            favicon: null,
+            status: "ready",
+            raindropId: b.id,
+            collection: names.get(b.collectionId) ?? null,
+          },
+        })),
+        { type: "paragraph" },
+      ],
+    };
+    const note: Note = {
+      id: uid(),
+      title,
+      content,
+      text: docText(content),
+      thumb: findThumb(content),
+      notebookId: data?.defaultNotebookId ?? "",
+      tags: [],
+      starred: false,
+      trashedAt: null,
+      createdAt: now,
+      updatedAt: now,
+    };
+    setData((d) => d && { ...d, notes: [note, ...d.notes] });
+    setView({ kind: "all" });
+    setSearch("");
+    setSelectedId(note.id);
+    setMobilePane("editor");
+    setFindOpen(false);
+    links.forEach((b) => void markInNotewell(b.id));
+    setToast({ text: `Note created with ${links.length} reference${links.length === 1 ? "" : "s"}` });
+  };
 
   /** Saves right away, including the last keystrokes the editor hasn't handed over yet. */
   const saveNow = async () => {
@@ -291,8 +351,22 @@ export default function App() {
       if (view.kind === "shortcuts") return n.starred;
       if (view.kind === "notebook") return n.notebookId === view.id;
       if (view.kind === "tag") return n.tags.includes(view.tag);
+      if (view.kind === "reminders") return n.remindAt != null;
       return true;
     });
+    // Search filters.
+    if (noteFilter.notebookId) list = list.filter((n) => n.notebookId === noteFilter.notebookId);
+    if (noteFilter.tag) list = list.filter((n) => n.tags.includes(noteFilter.tag!));
+    if (noteFilter.since !== "any") {
+      const d = new Date();
+      const start =
+        noteFilter.since === "today"
+          ? new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime()
+          : noteFilter.since === "year"
+            ? new Date(d.getFullYear(), 0, 1).getTime()
+            : Date.now() - (noteFilter.since === "7d" ? 7 : 30) * 86400000;
+      list = list.filter((n) => n.updatedAt >= start);
+    }
     if (q) {
       list = list.filter(
         (n) => n.title.toLowerCase().includes(q) || n.text.toLowerCase().includes(q) || n.tags.some((t) => t.toLowerCase().includes(q)),
@@ -304,8 +378,34 @@ export default function App() {
     else sorted.sort((a, b) => b.updatedAt - a.updatedAt);
     // Pinned notes first (stable sort keeps the chosen order within each group).
     if (view.kind !== "trash") sorted.sort((a, b) => Number(!!b.pinned) - Number(!!a.pinned));
+    // Reminders: soonest first.
+    if (view.kind === "reminders") sorted.sort((a, b) => (a.remindAt ?? 0) - (b.remindAt ?? 0));
     return sorted;
-  }, [data, view, search, sort]);
+  }, [data, view, search, sort, noteFilter]);
+
+  // ---- Reminders ----
+  const reminders = useMemo(() => (data?.notes ?? []).filter((n) => n.remindAt != null && n.trashedAt === null), [data]);
+  const dueCount = reminders.filter((n) => (n.remindAt ?? 0) <= now).length;
+  /** Set or clear a note's reminder (the date moves by 1 ms so it syncs without reordering). */
+  const setReminder = (id: string, at: number | null) =>
+    setData((d) => d && { ...d, notes: d.notes.map((n) => (n.id === id ? { ...n, remindAt: at, updatedAt: n.updatedAt + 1 } : n)) });
+  // A notice when a reminder comes due while Notewell is open (once per reminder per session).
+  const notified = useRef(new Set<string>());
+  useEffect(() => {
+    const due = reminders.find((n) => (n.remindAt ?? 0) <= now && !notified.current.has(`${n.id}@${n.remindAt}`));
+    if (!due) return;
+    notified.current.add(`${due.id}@${due.remindAt}`);
+    setToast({
+      text: `Reminder: “${(due.title.trim() || "Untitled").slice(0, 50)}”`,
+      actionLabel: "Open",
+      undo: () => {
+        setSearch("");
+        setView({ kind: "reminders" });
+        setSelectedId(due.id);
+        setMobilePane("editor");
+      },
+    });
+  }, [reminders, now]);
 
   // Keep a valid selection when the list changes.
   useEffect(() => {
@@ -533,7 +633,13 @@ export default function App() {
 
   // ---- Note list keyboard: arrows, Enter, Delete/Backspace ----
   const listRef = useRef<HTMLDivElement>(null);
-  const [toast, setToast] = useState<{ text: string; undo?: () => void } | null>(null);
+  /** A short message at the bottom; `undo` is its button (labelled "Undo", or `actionLabel`). */
+  const [toast, setToast] = useState<{ text: string; undo?: () => void; actionLabel?: string } | null>(null);
+  useEffect(() => {
+    const onToast = (e: Event) => setToast({ text: String((e as CustomEvent).detail) });
+    window.addEventListener("notewell:toast", onToast);
+    return () => window.removeEventListener("notewell:toast", onToast);
+  }, []);
 
   // ---- Web version: a newer version was published and downloaded ----
   const [webUpdate, setWebUpdate] = useState(false);
@@ -651,6 +757,8 @@ export default function App() {
       ? { title: "Notes", icon: "note" }
       : view.kind === "shortcuts"
         ? { title: "Shortcuts", icon: "star" }
+        : view.kind === "reminders"
+          ? { title: "Reminders", icon: "bell" }
         : view.kind === "trash"
           ? { title: "Trash", icon: "trash" }
           : view.kind === "tag"
@@ -685,6 +793,8 @@ export default function App() {
       )}
       {showSidebar && (
         <Sidebar
+          reminderCount={reminders.length}
+          dueCount={dueCount}
           data={data}
           view={view}
           onView={(v) => {
@@ -704,6 +814,10 @@ export default function App() {
           onRenameStack={(stack) => setDialog({ kind: "renameStack", stack })}
           onRemoveStack={(stack) => setData((d) => d && removeStack(d, stack))}
           onRenameTag={(tag) => setDialog({ kind: "renameTag", tag })}
+          onFindReferences={() => {
+            setDrawerOpen(false);
+            setFindOpen(true);
+          }}
           onReviewLinks={() => {
             setDrawerOpen(false);
             setReviewOpen(true);
@@ -722,6 +836,11 @@ export default function App() {
       )}
       {showList && (
         <NoteList
+          filter={noteFilter}
+          onFilter={setNoteFilter}
+          filterNotebooks={[...data.notebooks].sort((a, b) => a.name.localeCompare(b.name))}
+          filterTags={allTags}
+          now={now}
           inert={narrow && showEditor}
           width={compact ? undefined : listWidth}
           onMenu={compact && !showRail ? () => setDrawerOpen(true) : undefined}
@@ -766,6 +885,7 @@ export default function App() {
             search={search}
             onToggleStar={() => toggleFlag(selected.id, "starred")}
             onTogglePin={() => toggleFlag(selected.id, "pinned")}
+            onReminder={() => setReminderFor(selected.id)}
             onHistory={dbx.connected ? () => setHistoryFor(selected.id) : undefined}
             onBack={narrow ? () => setMobilePane("list") : undefined}
             note={selected}
@@ -841,7 +961,7 @@ export default function App() {
                 setToast(null);
               }}
             >
-              Undo
+              {toast.actionLabel ?? "Undo"}
             </button>
           )}
           <button className="toast-close" title="Dismiss" onClick={() => setToast(null)}>
@@ -865,6 +985,7 @@ export default function App() {
               }}
               onStar={() => toggleFlag(n.id, "starred")}
               onPin={() => toggleFlag(n.id, "pinned")}
+              onReminder={() => setReminderFor(n.id)}
               onMove={(notebookId) => updateNote(n.id, { notebookId })}
               onDuplicate={() => duplicateNote(n.id)}
               onTrash={() => {
@@ -890,6 +1011,19 @@ export default function App() {
         />
       )}
       {showShortcuts && <ShortcutsDialog onClose={() => setShowShortcuts(false)} />}
+      {reminderFor && data.notes.find((n) => n.id === reminderFor) && (
+        <ReminderDialog
+          title={data.notes.find((n) => n.id === reminderFor)!.title}
+          current={data.notes.find((n) => n.id === reminderFor)!.remindAt ?? null}
+          onCancel={() => setReminderFor(null)}
+          onSet={(at) => {
+            setReminder(reminderFor, at);
+            setReminderFor(null);
+            setToast({ text: at ? `Reminder set for ${new Date(at).toLocaleString(undefined, { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}` : "Reminder removed" });
+          }}
+        />
+      )}
+      {findOpen && <FindReferences onClose={() => setFindOpen(false)} onCreateNote={(title, links) => void createReferencesNote(title, links)} />}
       {reviewOpen && <ReviewLinks onClose={() => setReviewOpen(false)} onToast={(text) => setToast({ text })} />}
       {historyFor && (
         <HistoryDialog

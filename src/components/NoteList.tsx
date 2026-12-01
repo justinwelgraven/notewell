@@ -1,12 +1,19 @@
 import { memo, useCallback, useEffect, useRef, useState } from "react";
 import { IMAGE_THUMB_PREFIX, loadImage } from "../lib/images";
 import { PULL_TRIGGER, useEdgeSwipe, useLongPress, usePullToRefresh } from "../lib/gestures";
-import type { Note, SortMode } from "../types";
+import type { Note, NoteFilter, Notebook, SortMode } from "../types";
 import { relativeDate } from "../lib/util";
 import { Icon } from "./Icon";
 import { Dropdown, MenuItem } from "./Menu";
 
 interface Props {
+  /** Search filters (notebook / tag / date). */
+  filter: NoteFilter;
+  onFilter: (f: NoteFilter) => void;
+  filterNotebooks: Notebook[];
+  filterTags: string[];
+  /** For reminders: due ones are shown in red. */
+  now: number;
   inert?: boolean;
   title: string;
   icon: string;
@@ -35,11 +42,32 @@ interface Props {
   listRef: React.RefObject<HTMLDivElement | null>;
 }
 
+const SINCE_LABELS: Record<NoteFilter["since"], string> = {
+  any: "Any time",
+  today: "Edited today",
+  "7d": "Last 7 days",
+  "30d": "Last 30 days",
+  year: "This year",
+};
+const NO_FILTER: NoteFilter = { notebookId: null, tag: null, since: "any" };
+
 const SORT_LABELS: Record<SortMode, string> = {
   updated: "Date updated",
   created: "Date created",
   title: "Title",
 };
+
+/** "Today 14:00", "Tomorrow 9:00", "Mon 3 Dec" … for a reminder. */
+function remindLabel(at: number, now: number): string {
+  const d = new Date(at);
+  const time = d.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+  const day = (t: number) => new Date(new Date(t).toDateString()).getTime();
+  const diff = Math.round((day(at) - day(now)) / 86400000);
+  if (diff === 0) return `Today ${time}`;
+  if (diff === 1) return `Tomorrow ${time}`;
+  if (diff === -1) return `Yesterday ${time}`;
+  return d.toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" });
+}
 
 /** Text with the search words marked. */
 function Marked({ text, query }: { text: string; query: string }) {
@@ -91,10 +119,11 @@ interface CardProps {
   query: string;
   press: ReturnType<typeof useLongPress>;
   onPick: (id: string) => void;
+  now: number;
 }
 
 /** One note in the list. Memoized: typing in a note only redraws that note's card. */
-const NoteCard = memo(function NoteCard({ note: n, selected, isTrash, date, notebook, query, press, onPick }: CardProps) {
+const NoteCard = memo(function NoteCard({ note: n, selected, isTrash, date, notebook, query, press, onPick, now }: CardProps) {
   const snippet = snippetOf(n.text, query);
   return (
     <article
@@ -116,6 +145,11 @@ const NoteCard = memo(function NoteCard({ note: n, selected, isTrash, date, note
         </div>
         <div className="nl-card-snippet">{snippet ? <Marked text={snippet} query={query} /> : <span className="nl-muted">No additional text</span>}</div>
         <div className="nl-card-meta">
+          {n.remindAt != null && !isTrash && (
+            <span className={`nl-remind${n.remindAt <= now ? " is-due" : ""}`} title={new Date(n.remindAt).toLocaleString()}>
+              <Icon name="bell" size={11} /> {remindLabel(n.remindAt, now)}
+            </span>
+          )}
           <span>{relativeDate(date)}</span>
           {notebook && <span className="nl-card-nb">{notebook}</span>}
           {n.tags.slice(0, 2).map((t) => (
@@ -129,6 +163,7 @@ const NoteCard = memo(function NoteCard({ note: n, selected, isTrash, date, note
 });
 
 export default function NoteList(p: Props) {
+  const filterActive = !!p.filter.notebookId || !!p.filter.tag || p.filter.since !== "any";
   const sectionRef = useRef<HTMLElement>(null);
   // Stable callbacks, so the memoized cards don't all redraw on every change.
   const latest = useRef(p);
@@ -170,6 +205,49 @@ export default function NoteList(p: Props) {
             {p.isTrash && p.notes.length > 0 && (
               <button className="nl-empty-trash" onClick={p.onEmptyTrash}>Empty Trash</button>
             )}
+            <Dropdown
+              trigger={<Icon name="filter" size={16} />}
+              triggerClassName={`nl-tool${filterActive ? " is-filtered" : ""}`}
+              align="right"
+              title="Filter notes"
+            >
+              {(close) => (
+                <div className="nl-filter-panel">
+                  <div className="menu-heading">Filter notes</div>
+                  <label className="nl-filter-row">
+                    <span>Notebook</span>
+                    <select value={p.filter.notebookId ?? ""} onChange={(e) => p.onFilter({ ...p.filter, notebookId: e.target.value || null })}>
+                      <option value="">Any notebook</option>
+                      {p.filterNotebooks.map((nb) => (
+                        <option key={nb.id} value={nb.id}>{nb.name}</option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="nl-filter-row">
+                    <span>Tag</span>
+                    <select value={p.filter.tag ?? ""} onChange={(e) => p.onFilter({ ...p.filter, tag: e.target.value || null })}>
+                      <option value="">Any tag</option>
+                      {p.filterTags.map((t) => (
+                        <option key={t} value={t}>{t}</option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="nl-filter-row">
+                    <span>Edited</span>
+                    <select value={p.filter.since} onChange={(e) => p.onFilter({ ...p.filter, since: e.target.value as NoteFilter["since"] })}>
+                      {(Object.keys(SINCE_LABELS) as NoteFilter["since"][]).map((k) => (
+                        <option key={k} value={k}>{SINCE_LABELS[k]}</option>
+                      ))}
+                    </select>
+                  </label>
+                  {filterActive && (
+                    <button className="btn btn-secondary btn-sm nl-filter-clear" onClick={() => { p.onFilter(NO_FILTER); close(); }}>
+                      Clear filters
+                    </button>
+                  )}
+                </div>
+              )}
+            </Dropdown>
             <Dropdown trigger={<Icon name="sort" size={16} />} triggerClassName="nl-tool" align="right" title="Sort options">
               {(close) => (
                 <>
@@ -185,6 +263,25 @@ export default function NoteList(p: Props) {
           </div>
         </div>
         {p.isTrash && p.notes.length > 0 && <div className="nl-trash-note">Notes in Trash are deleted after 30 days</div>}
+        {filterActive && (
+          <div className="nl-filter-chips">
+            {p.filter.notebookId && (
+              <button onClick={() => p.onFilter({ ...p.filter, notebookId: null })} title="Remove this filter">
+                {p.filterNotebooks.find((nb) => nb.id === p.filter.notebookId)?.name ?? "Notebook"} <Icon name="x" size={10} />
+              </button>
+            )}
+            {p.filter.tag && (
+              <button onClick={() => p.onFilter({ ...p.filter, tag: null })} title="Remove this filter">
+                #{p.filter.tag} <Icon name="x" size={10} />
+              </button>
+            )}
+            {p.filter.since !== "any" && (
+              <button onClick={() => p.onFilter({ ...p.filter, since: "any" })} title="Remove this filter">
+                {SINCE_LABELS[p.filter.since]} <Icon name="x" size={10} />
+              </button>
+            )}
+          </div>
+        )}
       </header>
 
       <div
@@ -234,6 +331,7 @@ export default function NoteList(p: Props) {
             query={p.search.trim().toLowerCase()}
             press={press}
             onPick={pick}
+            now={p.now}
           />
         ))}
       </div>

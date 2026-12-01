@@ -78,6 +78,19 @@ User-facing docs, setup and build steps: **README.md**.
   Rows (Genre/Mood/Format/Subject) are shown A–Z (energy stays low/mid/high) = built-in options + the user's own: any Raindrop tag with that prefix (`GET tags`) and "+" (inline
   field; Enter adds, stops propagation so it doesn't Save & next). Own options exist only as Raindrop tags — no other storage.
   Own options have a × → confirm → `DELETE tags {tags:[…]}` (no collection id = all) removes the tag from all links (raindrop_request supports DELETE).
+- Review screen extras: Show = new / already tagged / all (+ collection, + Raindrop search box); progress line from one
+  background pass (`lib/reviewScan.ts` `loadAllLinks`, session cache shared with Find references, kept current via
+  `updateCachedLink`/`forgetCachedLinks`); duplicates by video id (`duplicateKey`) → "Keep this one" = `mergeDuplicates`
+  (tags + notes merged, others → Raindrop Trash via DELETE raindrop/{id}); "Mark moment" (T) reads the player time over
+  postMessage (`lib/playerControl.ts`, YouTube needs enablejsapi=1) and writes "m:ss — " into the note; times in notes are
+  chips that seek the player. "Reviewed this week" is per device (localStorage `notewell-review-week`).
+- Find references (`components/FindReferences.tsx`, `lib/findRefs.ts`): filters the session copy of all links locally (OR
+  within a row, AND across rows, min rating, extras, words); best rated first; "Create note" → new note with linkPreview
+  cards (raindropId) + tags them in-notewell.
+- Notes: search filters (`NoteFilter`: notebook / tag / edited since) in the note list's filter menu + chips. Reminders:
+  `Note.remindAt` (synced; in merge `sameContent` + threeWay), Reminders view (`View` kind "reminders"), red due count in
+  the sidebar, bell on cards, a notice with Open when due (once per reminder per session). Audio clips: node `noteAudio`
+  (`editor/NoteAudio.tsx`), stored/synced exactly like pictures (lib/images.ts), max 25 MB each.
 - Safety net: `components/ErrorBoundary.tsx` around the whole app (main.tsx) and around the open note (App.tsx).
 - Web: the side-status-bar check measures the page (forces layout), so it runs only on rotate/fold/resize/reopen, not on
   scroll/typing (viewport.ts `checkSideStatus`).

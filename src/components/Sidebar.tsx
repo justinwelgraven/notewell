@@ -27,6 +27,11 @@ interface Props {
   onRenameTag: (tag: string) => void;
   /** Raindrop.io connected: opens the Friday review mode for saved links. */
   onReviewLinks: () => void;
+  /** Notes with a reminder, and how many are due. */
+  reminderCount: number;
+  dueCount: number;
+  /** Raindrop.io connected: find saved links by genre / mood / … for a brief. */
+  onFindReferences: () => void;
   onDeleteTag: (tag: string) => void;
   allTags: string[];
   searchRef: React.RefObject<HTMLInputElement | null>;
@@ -443,7 +448,20 @@ export default function Sidebar(p: Props) {
           <span>Notes</span>
           <span className="sb-count">{live.length}</span>
         </button>
+        {p.reminderCount > 0 && (
+          <button className={`sb-item${is({ kind: "reminders" }) ? " is-active" : ""}`} onClick={() => p.onView({ kind: "reminders" })}>
+            <Icon name="bell" size={18} />
+            <span>Reminders</span>
+            {p.dueCount > 0 ? <span className="sb-due" title={`${p.dueCount} due`}>{p.dueCount}</span> : <span className="sb-count">{p.reminderCount}</span>}
+          </button>
+        )}
 
+        {raindropOn && (
+          <button className="sb-item" onClick={p.onFindReferences} title="Find saved links by genre, mood, format … for a brief">
+            <Icon name="search" size={18} />
+            <span>Find references</span>
+          </button>
+        )}
         {raindropOn && (
           <button className="sb-item" onClick={p.onReviewLinks} title="Tag saved Raindrop.io links by genre and mood">
             <Icon name="video" size={18} />

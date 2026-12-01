@@ -10,6 +10,7 @@ import { SmartPaste } from "./SmartPaste";
 import { Hashtags } from "./Hashtags";
 import { EvernoteShortcuts } from "./Shortcuts";
 import { NoteImage } from "./NoteImage";
+import { NoteAudio } from "./NoteAudio";
 import { SearchHighlight } from "./SearchHighlight";
 import { NoteLink } from "./NoteLink";
 import { isMac } from "../lib/keys";
@@ -41,6 +42,7 @@ export const editorExtensions = [
   LinkPreview,
   Embed,
   NoteImage,
+  NoteAudio,
   NoteLink,
   SmartPaste,
   SearchHighlight,

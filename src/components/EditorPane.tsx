@@ -20,6 +20,7 @@ import KeyboardBar from "./KeyboardBar";
 import { useEdgeSwipe } from "../lib/gestures";
 import { imageFiles } from "../lib/images";
 import { insertImages } from "../editor/NoteImage";
+import { audioFiles, insertAudio } from "../editor/NoteAudio";
 import { setSearchHighlight } from "../editor/SearchHighlight";
 import { Icon } from "./Icon";
 import { Dropdown, MenuItem, PromptDialog } from "./Menu";
@@ -44,6 +45,8 @@ interface Props {
   /** Current search words, highlighted in the note. */
   search?: string;
   onTogglePin: () => void;
+  /** Set / change / remove the reminder. */
+  onReminder: () => void;
   onToggleStar: () => void;
   /** Dropbox connected: earlier versions can be restored. */
   onHistory?: () => void;
@@ -231,6 +234,8 @@ export default function EditorPane(p: Props) {
 
   const imageInput = useRef<HTMLInputElement>(null);
   const pickImages = () => imageInput.current?.click();
+  const audioInput = useRef<HTMLInputElement>(null);
+  const pickAudio = () => audioInput.current?.click();
 
   // Fill in the snippet for notes that have never been edited (e.g. the welcome note).
   useEffect(() => {
@@ -402,6 +407,7 @@ export default function EditorPane(p: Props) {
                   <MenuItem onSelect={() => { close(); p.onTogglePin(); }}>
                     {note.pinned ? "Unpin from top" : "Pin to top of list"}
                   </MenuItem>
+                  <MenuItem onSelect={() => { close(); p.onReminder(); }}>{note.remindAt != null ? "Change reminder…" : "Set reminder…"}</MenuItem>
                   <MenuItem onSelect={() => { close(); p.onDuplicate(); }}>Duplicate</MenuItem>
                   {p.onHistory && (
                     <MenuItem onSelect={() => { close(); flush(); p.onHistory!(); }}>Version history…</MenuItem>
@@ -431,7 +437,7 @@ export default function EditorPane(p: Props) {
           <button className="btn btn-danger btn-sm" onClick={p.onDeleteForever}>Delete permanently</button>
         </div>
       ) : (
-        editor && <Toolbar editor={editor} onLink={() => setDialog("link")} onInsertUrl={() => setDialog("url")} onInsertImage={pickImages} />
+        editor && <Toolbar editor={editor} onLink={() => setDialog("link")} onInsertUrl={() => setDialog("url")} onInsertImage={pickImages} onInsertAudio={pickAudio} />
       )}
       <input
         ref={imageInput}
@@ -443,6 +449,18 @@ export default function EditorPane(p: Props) {
           const files = imageFiles(e.target.files);
           e.target.value = "";
           if (editor && files.length) void insertImages(editor, files);
+        }}
+      />
+      <input
+        ref={audioInput}
+        type="file"
+        accept="audio/*,.mp3,.wav,.aif,.aiff,.m4a,.aac,.ogg,.flac"
+        multiple
+        hidden
+        onChange={(e) => {
+          const files = audioFiles(e.target.files);
+          e.target.value = "";
+          if (editor && files.length) void insertAudio(editor, files);
         }}
       />
 

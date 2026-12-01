@@ -36,9 +36,10 @@ interface Props {
   onLink: () => void;
   onInsertUrl: () => void;
   onInsertImage: () => void;
+  onInsertAudio: () => void;
 }
 
-export default function Toolbar({ editor, onLink, onInsertUrl, onInsertImage }: Props) {
+export default function Toolbar({ editor, onLink, onInsertUrl, onInsertImage, onInsertAudio }: Props) {
   const s = useEditorState({
     editor,
     selector: ({ editor: e }) => {
@@ -102,6 +103,9 @@ export default function Toolbar({ editor, onLink, onInsertUrl, onInsertImage }: 
             </MenuItem>
             <MenuItem onSelect={() => { close(); onInsertImage(); }}>
               <Icon name="image" size={16} /> Picture
+            </MenuItem>
+            <MenuItem onSelect={() => { close(); onInsertAudio(); }}>
+              <Icon name="audio" size={16} /> Audio file
             </MenuItem>
             <MenuItem onSelect={() => { close(); onInsertUrl(); }}>
               <Icon name="globe" size={16} /> Link preview / YouTube / Spotify

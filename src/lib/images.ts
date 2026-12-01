@@ -181,7 +181,7 @@ export async function markImageUploaded(id: string) {
 /** All picture ids used in a note body. */
 export function imageIds(node: { type?: string; attrs?: Record<string, any>; content?: any[] } | null | undefined, out: string[] = []): string[] {
   if (!node) return out;
-  if (node.type === "noteImage" && node.attrs?.id) out.push(node.attrs.id);
+  if ((node.type === "noteImage" || node.type === "noteAudio") && node.attrs?.id) out.push(node.attrs.id);
   node.content?.forEach((c) => imageIds(c, out));
   return out;
 }

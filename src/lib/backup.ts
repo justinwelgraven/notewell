@@ -144,6 +144,8 @@ function block(n: JSONContent, indent = ""): string[] {
       return [`[${n.attrs?.title || n.attrs?.url}](${n.attrs?.url})`, ""];
     case "noteImage":
       return ["*(picture)*", ""];
+    case "noteAudio":
+      return [`*(audio: ${n.attrs?.name || "clip"})*`, ""];
     default:
       return (n.content ?? []).flatMap((c) => block(c, indent));
   }

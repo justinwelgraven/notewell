@@ -69,6 +69,7 @@ const sameContent = (a: Note, b: Note) =>
   a.notebookId === b.notebookId &&
   a.starred === b.starred &&
   !!a.pinned === !!b.pinned &&
+  (a.remindAt ?? null) === (b.remindAt ?? null) &&
   a.trashedAt === b.trashedAt &&
   a.tags.join("\u0000") === b.tags.join("\u0000");
 

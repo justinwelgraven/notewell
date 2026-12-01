@@ -20,6 +20,8 @@ export interface Bookmark {
   collectionId: number;
   note: string;
   tags: string[];
+  /** When it was saved (ISO date). */
+  created: string;
 }
 
 async function invoke<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
@@ -28,7 +30,7 @@ async function invoke<T>(cmd: string, args?: Record<string, unknown>): Promise<T
 }
 
 // ---- Connection state (shared by Settings and the editor) ----
-let connected = !isTauri && !!localStorage.getItem(WEB_KEY);
+let connected = !isTauri && typeof localStorage !== "undefined" && !!localStorage.getItem(WEB_KEY);
 const listeners = new Set<() => void>();
 const emit = () => listeners.forEach((l) => l());
 if (isTauri) {
@@ -128,6 +130,7 @@ interface RawItem {
   note?: string;
   collection?: { $id: number };
   tags?: string[];
+  created?: string;
 }
 
 const toBookmark = (r: RawItem): Bookmark => ({
@@ -140,6 +143,7 @@ const toBookmark = (r: RawItem): Bookmark => ({
   collectionId: r.collection?.$id ?? -1,
   note: r.note ?? "",
   tags: r.tags ?? [],
+  created: r.created ?? "",
 });
 
 function hostnameOf(url: string): string {
@@ -246,8 +250,10 @@ export function notesWithBookmark(id: number, exceptNoteId: string | null): { id
 // ---- Review mode (components/ReviewLinks.tsx) ----
 
 /** One page of saved links (50), newest first. collectionId 0 = all. */
-export async function bookmarksPage(page: number, collectionId = 0): Promise<{ items: Bookmark[]; done: boolean }> {
+export async function bookmarksPage(page: number, collectionId = 0, search = ""): Promise<{ items: Bookmark[]; done: boolean }> {
   const params = new URLSearchParams({ perpage: "50", page: String(page), sort: "-created" });
+  // Raindrop's own search syntax, e.g. "#g/hiphop #m/upbeat" (all of them) or a word.
+  if (search.trim()) params.set("search", search.trim());
   const r = await call<{ items: RawItem[] }>("GET", `raindrops/${collectionId}?${params}`);
   const items = r.items.map(toBookmark);
   return { items, done: items.length < 50 };
@@ -303,4 +309,27 @@ export async function allTags(): Promise<TagCount[]> {
 export async function deleteTagEverywhere(name: string): Promise<void> {
   // No collection id = every collection (Raindrop docs: the id only narrows it down).
   await call("DELETE", "tags", { tags: [name] });
+}
+
+/** Moves a link to Raindrop's Trash (it can be restored there). */
+export async function trashBookmark(id: number): Promise<void> {
+  await call("DELETE", `raindrop/${id}`);
+}
+
+/**
+ * Duplicates: keeps `keep`, gives it the tags and notes of the others (nothing is lost), and moves
+ * the others to Raindrop's Trash.
+ */
+export async function mergeDuplicates(keep: Bookmark, others: Bookmark[]): Promise<Bookmark> {
+  const tags = [...new Set([keep, ...others].flatMap((b) => b.tags))];
+  const lines: string[] = [];
+  for (const b of [keep, ...others]) {
+    for (const line of withoutNotewellLines(b.note).split("\n")) {
+      if (line.trim() && !lines.includes(line)) lines.push(line);
+    }
+  }
+  const note = lines.join("\n");
+  await call("PUT", `raindrop/${keep.id}`, { tags, note });
+  for (const o of others) await trashBookmark(o.id);
+  return { ...keep, tags, note };
 }
