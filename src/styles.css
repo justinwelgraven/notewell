@@ -1039,8 +1039,18 @@ html.vv-tracked .review { top: var(--app-top, 0px); bottom: auto; height: var(--
 .review-chip:hover { border-color: var(--green); }
 .review-chip.is-on { background: var(--green); border-color: var(--green); color: #fff; }
 .review-chip kbd, .review-foot kbd { font-family: inherit; font-size: 10.5px; opacity: 0.6; margin-left: 4px; border: 0; background: none; padding: 0; }
-.review-note { height: 36px; padding: 0 12px; border: 1px solid var(--border-2); border-radius: var(--radius); background: var(--surface); color: var(--text); font-size: 14px; outline: none; }
-.review-note:focus { border-color: var(--green); }
+/* Note field: a small editor (English + Dutch spell check), taller, resizable by its bottom edge. */
+.review-note {
+  height: 110px; min-height: 64px; max-height: 60vh; resize: vertical; overflow: auto;
+  padding: 8px 12px; border: 1px solid var(--border-2); border-radius: var(--radius);
+  background: var(--surface); color: var(--text); font-size: 14px; line-height: 1.5; cursor: text;
+}
+.review-note .review-note-editor { outline: none; min-height: 100%; white-space: pre-wrap; }
+.review-note .review-note-editor p { margin: 0; }
+.review-note .review-note-editor p.is-editor-empty:first-child::before {
+  content: attr(data-placeholder); color: var(--text-3); float: left; height: 0; pointer-events: none;
+}
+.review-note:focus-within { border-color: var(--green); }
 .review-foot { display: flex; align-items: center; gap: 8px; padding: 10px 16px; border-top: 1px solid var(--border); }
 .review-spacer { flex: 1; }
 .review-empty { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; color: var(--text-2); text-align: center; padding: 24px; }
@@ -1059,3 +1069,9 @@ html.vv-tracked .review { top: var(--app-top, 0px); bottom: auto; height: var(--
 .review-star { width: 38px; height: 38px; display: grid; place-items: center; border-radius: 8px; color: var(--text-3); }
 .review-star:hover { background: var(--hover); color: #e8b400; }
 .review-star.is-on { color: #f2b705; }
+
+.review-add { min-width: 34px; font-weight: 700; color: var(--green); border-style: dashed; }
+.review-add-input {
+  height: 31px; width: 150px; padding: 0 12px; border-radius: 16px; border: 1px solid var(--green);
+  background: var(--surface); color: var(--text); font-size: 13.5px; outline: none;
+}

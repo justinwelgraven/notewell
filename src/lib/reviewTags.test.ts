@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { choiceFromTags, emptyChoice, isReviewed, isSchemeTag, tagsFromChoice, targetCollection, toggleLimited } from "./reviewTags";
+import { choiceFromTags, emptyChoice, isReviewed, isSchemeTag, normalizeOption, rowOptions, tagsFromChoice, targetCollection, toggleLimited } from "./reviewTags";
 
 describe("review tags", () => {
   it("knows its own tags and leaves others alone", () => {
@@ -8,6 +8,7 @@ describe("review tags", () => {
     expect(isSchemeTag("e/high")).toBe(true);
     expect(isSchemeTag("★5")).toBe(true);
     expect(isSchemeTag("x/not-useful")).toBe(true);
+    expect(isSchemeTag("k/trailer")).toBe(true);
     expect(isSchemeTag("nike")).toBe(false);
     expect(isSchemeTag("client/brief-2025")).toBe(false);
   });
@@ -20,9 +21,9 @@ describe("review tags", () => {
   });
 
   it("choice ↔ tags round trip", () => {
-    const c = { genres: ["hiphop", "trap"], moods: ["upbeat"], energy: "high", rating: 4, sfx: true };
+    const c = { genres: ["hiphop", "trap"], moods: ["upbeat"], kinds: ["commercial", "automotive"], energy: "high", rating: 4, sfx: true };
     const tags = tagsFromChoice(c);
-    expect(tags).toEqual(["g/hiphop", "g/trap", "m/upbeat", "e/high", "★4", "s/sfx"]);
+    expect(tags).toEqual(["g/hiphop", "g/trap", "m/upbeat", "k/commercial", "k/automotive", "e/high", "★4", "s/sfx"]);
     expect(choiceFromTags([...tags, "nike"])).toEqual(c);
     expect(tagsFromChoice(emptyChoice())).toEqual([]);
   });
@@ -51,5 +52,16 @@ describe("review tags", () => {
     expect(targetCollection(1, false)).toBe("Read");
     expect(targetCollection(null, true)).toBe("Read");
     expect(targetCollection(null, false)).toBe(null);
+  });
+
+  it("your own options: typed names become tags, and existing Raindrop tags show up in their row", () => {
+    expect(normalizeOption("  Lo-fi Beats ")).toBe("lo-fi-beats");
+    expect(normalizeOption("g/Drum & Bass")).toBe("drum-bass");
+    expect(normalizeOption("Bossa Nova!")).toBe("bossa-nova");
+    const opts = rowOptions("genres", ["g/drum-bass", "m/sad", "nike", "g/hiphop"], ["afrobeat"]);
+    expect(opts.slice(-2)).toEqual(["afrobeat", "drum-bass"]); // own ones after the built-in list, A–Z
+    expect(opts.filter((o) => o === "hiphop")).toHaveLength(1); // no duplicates of built-ins
+    expect(rowOptions("moods", ["m/sad"])).toContain("sad");
+    expect(choiceFromTags(["g/drum-bass", "k/podcast"])).toMatchObject({ genres: ["drum-bass"], kinds: ["podcast"] });
   });
 });

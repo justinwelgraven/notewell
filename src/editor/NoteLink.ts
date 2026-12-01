@@ -3,13 +3,13 @@
  * title and opens it on click. The note stores the target's id (and its title at the time, as a
  * fallback if the target is later deleted).
  * When Raindrop.io is connected, the same list also shows matching saved links; picking one inserts a
- * link card (linkPreview with raindropId) and adds "Notewell: <note title>" to the bookmark's note.
+ * link card (linkPreview with raindropId) and tags the bookmark "in-notewell" in Raindrop.
  */
 import { Node, mergeAttributes } from "@tiptap/core";
 import type { JSONContent } from "@tiptap/core";
 import Suggestion, { type SuggestionProps } from "@tiptap/suggestion";
 import { PluginKey } from "@tiptap/pm/state";
-import { type Bookmark, collectionNames, noteLinkInRaindrop, raindropConnected, searchBookmarks } from "../lib/raindrop";
+import { type Bookmark, collectionNames, markInNotewell, raindropConnected, searchBookmarks } from "../lib/raindrop";
 
 export interface LinkTarget {
   id: string;
@@ -51,7 +51,7 @@ function insertBookmark(props: SuggestionProps<LinkTarget>, bm: Bookmark, collec
     })
     .run();
   const title = currentNoteId ? (source().find((n) => n.id === currentNoteId)?.title ?? "") : "";
-  void noteLinkInRaindrop(bm.id, title);
+  void markInNotewell(bm.id);
 }
 const titleOf = (id: string, fallback: string) => {
   const t = source().find((n) => n.id === id);

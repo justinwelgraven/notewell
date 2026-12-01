@@ -176,17 +176,36 @@ export function collectionNames(): Promise<Map<number, string>> {
   return collections;
 }
 
+/** Tag on saved links that are used in a Notewell note (searchable in Raindrop: #in-notewell). */
+export const IN_NOTEWELL_TAG = "in-notewell";
+
 /**
- * Notes back in Raindrop: adds a line "Notewell: <note title>" to the bookmark's own note (once per
- * note title), so Raindrop shows which notes use it. Best effort: failures are ignored.
+ * Lines older versions wrote into a bookmark's note ("Notewell: <note title>"). They're removed
+ * whenever Notewell updates a bookmark, so the note only holds your own remarks.
  */
-export async function noteLinkInRaindrop(id: number, noteTitle: string): Promise<void> {
+const OLD_NOTEWELL_LINE = /^Notewell: .*$/;
+export function withoutNotewellLines(note: string): string {
+  return note
+    .split("\n")
+    .filter((l) => !OLD_NOTEWELL_LINE.test(l.trim()))
+    .join("\n")
+    .trim();
+}
+
+/**
+ * A saved link was linked in a note: tag it "in-notewell" in Raindrop (and tidy away old
+ * "Notewell: …" note lines). Best effort: failures are ignored.
+ */
+export async function markInNotewell(id: number): Promise<void> {
   try {
-    const line = `Notewell: ${noteTitle.trim() || "Untitled"}`;
     const r = await call<{ item: RawItem }>("GET", `raindrop/${id}`);
+    const tags = r.item.tags ?? [];
     const note = r.item.note ?? "";
-    if (note.split("\n").some((l) => l.trim() === line)) return;
-    await call("PUT", `raindrop/${id}`, { note: note.trim() ? `${note.trimEnd()}\n${line}` : line });
+    const cleanNote = withoutNotewellLines(note);
+    const body: { tags?: string[]; note?: string } = {};
+    if (!tags.includes(IN_NOTEWELL_TAG)) body.tags = [...tags, IN_NOTEWELL_TAG];
+    if (cleanNote !== note.trim()) body.note = cleanNote;
+    if (body.tags || body.note !== undefined) await call("PUT", `raindrop/${id}`, body);
   } catch {}
 }
 
@@ -249,8 +268,9 @@ export async function saveReviewTags(
   const tags = [...b.tags.filter((t) => !isSchemeTag(t)), ...schemeTags];
   const body: { tags: string[]; note?: string; collection?: { $id: number } } = { tags };
   const line = noteLine?.trim();
-  if (line) body.note = b.note.trim() ? `${b.note.trimEnd()}
-${line}` : line;
+  const kept = withoutNotewellLines(b.note);
+  if (line) body.note = kept ? `${kept}\n${line}` : line;
+  else if (kept !== b.note.trim()) body.note = kept;
   if (moveToCollection != null && moveToCollection !== b.collectionId) body.collection = { $id: moveToCollection };
   await call("PUT", `raindrop/${b.id}`, body);
   return tags;
@@ -265,4 +285,10 @@ export async function collectionIdByName(name: string): Promise<number | null> {
   // Names are remembered for the session: re-check once, in case the collection was just created.
   collections = null;
   return find(await collectionNames());
+}
+
+/** All tag names in the user's Raindrop (used to show their own review options). */
+export async function allTags(): Promise<string[]> {
+  const r = await call<{ items: { _id: string }[] }>("GET", "tags");
+  return r.items.map((t) => t._id);
 }

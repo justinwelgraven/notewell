@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { bookmarksPage, collectionIdByName, collectionNames, saveReviewTags, type Bookmark } from "../lib/raindrop";
+import { allTags, bookmarksPage, collectionIdByName, collectionNames, saveReviewTags, withoutNotewellLines, type Bookmark } from "../lib/raindrop";
 import {
   ENERGIES,
-  GENRES,
   MAX_GENRES,
+  MAX_KINDS,
   MAX_MOODS,
-  MOODS,
+  normalizeOption,
+  rowOptions,
+  type Row,
   NOT_USEFUL_TAG,
   choiceFromTags,
   emptyChoice,
@@ -19,6 +21,7 @@ import {
 import { parseEmbed } from "../lib/embeds";
 import { openExternal } from "../lib/storage";
 import { Icon } from "./Icon";
+import ReviewNoteField from "./ReviewNoteField";
 
 /**
  * Friday review mode: goes through saved Raindrop.io links that don't have a genre yet, one at a time.
@@ -40,7 +43,42 @@ function playerSrc(link: string): string | null {
   return null;
 }
 
-const label = (s: string) => s.replace(/-/g, " ").replace(/\bhiphop\b/, "hip-hop");
+const label = (s: string) => s.replace(/-/g, " ").replace(/\bhiphop\b/, "hip-hop").replace(/^food drink$/, "food & drink");
+
+/** "+" at the end of a row: type a new option, Enter adds and selects it, Esc cancels. */
+function AddOption({ onAdd }: { onAdd: (name: string) => void }) {
+  const [open, setOpen] = useState(false);
+  const [text, setText] = useState("");
+  if (!open)
+    return (
+      <button className="review-chip review-add" title="Add your own option" onClick={() => setOpen(true)}>
+        +
+      </button>
+    );
+  const done = (add: boolean) => {
+    if (add && text.trim()) onAdd(text);
+    setText("");
+    setOpen(false);
+  };
+  return (
+    <input
+      className="review-add-input"
+      autoFocus
+      value={text}
+      placeholder="New option…"
+      onChange={(e) => setText(e.target.value)}
+      onBlur={() => done(true)}
+      onKeyDown={(e) => {
+        // Enter adds the option here (not "Save & next"); Esc only closes this field.
+        if (e.key === "Enter" || e.key === "Escape") {
+          e.preventDefault();
+          e.stopPropagation();
+          done(e.key === "Enter");
+        }
+      }}
+    />
+  );
+}
 
 interface Done {
   bookmark: Bookmark;
@@ -61,6 +99,19 @@ export default function ReviewLinks({ onClose, onToast }: { onClose: () => void;
   const [history, setHistory] = useState<Done[]>([]);
   const [reviewedCount, setReviewedCount] = useState(0);
   const [skipped, setSkipped] = useState<Set<number>>(loadSkipped);
+  // Your own options: from your Raindrop tags (g/…, m/…, k/…) plus any added with "+" this session.
+  const [raindropTags, setRaindropTags] = useState<string[]>([]);
+  const [added, setAdded] = useState<Record<Row, string[]>>({ genres: [], moods: [], kinds: [] });
+  useEffect(() => {
+    allTags().then(setRaindropTags).catch(() => {});
+  }, []);
+  const limits: Record<Row, number> = { genres: MAX_GENRES, moods: MAX_MOODS, kinds: MAX_KINDS };
+  const addOption = (row: Row, raw: string) => {
+    const name = normalizeOption(raw);
+    if (!name) return;
+    setAdded((a) => (a[row].includes(name) ? a : { ...a, [row]: [...a[row], name] }));
+    setChoice((c) => (c[row].includes(name) ? c : { ...c, [row]: toggleLimited(c[row], name, limits[row]) }));
+  };
   /** Short "Moved to AAA" message after a save. */
   const [moved, setMoved] = useState<string | null>(null);
   useEffect(() => {
@@ -166,7 +217,7 @@ export default function ReviewLinks({ onClose, onToast }: { onClose: () => void;
 
   const saveAndNext = () => {
     if (!current || !choice.genres.length) return;
-    const hasNote = !!note.trim() || !!current.note.trim();
+    const hasNote = !!note.trim() || !!withoutNotewellLines(current.note);
     save(tagsFromChoice(choice), note.trim() ? `Review: ${note.trim()}` : undefined, targetCollection(choice.rating, hasNote));
   };
   const notUseful = () => current && save([NOT_USEFUL_TAG]);
@@ -209,7 +260,8 @@ export default function ReviewLinks({ onClose, onToast }: { onClose: () => void;
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const a = keyActions.current;
-      const typing = (e.target as HTMLElement)?.tagName === "INPUT" || (e.target as HTMLElement)?.tagName === "SELECT";
+      const t = e.target as HTMLElement | null;
+      const typing = !!t && (t.tagName === "INPUT" || t.tagName === "SELECT" || t.tagName === "TEXTAREA" || t.isContentEditable);
       if (e.key === "Escape") return a.onClose();
       if (e.key === "Enter" && !e.shiftKey) {
         e.preventDefault();
@@ -287,26 +339,31 @@ export default function ReviewLinks({ onClose, onToast }: { onClose: () => void;
           </section>
 
           <section className="review-tags">
-            <div className="review-row">
-              <h3>Genre <small>up to {MAX_GENRES}</small></h3>
-              <div className="review-chips">
-                {GENRES.map((g) => (
-                  <button key={g} className={`review-chip${choice.genres.includes(g) ? " is-on" : ""}`} onClick={() => setChoice((c) => ({ ...c, genres: toggleLimited(c.genres, g, MAX_GENRES) }))}>
-                    {label(g)}
-                  </button>
-                ))}
+            {(
+              [
+                ["genres", "Genre", `up to ${MAX_GENRES}`],
+                ["moods", "Mood", `up to ${MAX_MOODS}`],
+                ["kinds", "Kind", `up to ${MAX_KINDS} — format and/or sector`],
+              ] as [Row, string, string][]
+            ).map(([row, title, hint]) => (
+              <div className="review-row" key={row}>
+                <h3>
+                  {title} <small>{hint}</small>
+                </h3>
+                <div className="review-chips">
+                  {rowOptions(row, raindropTags, added[row]).map((o) => (
+                    <button
+                      key={o}
+                      className={`review-chip${choice[row].includes(o) ? " is-on" : ""}`}
+                      onClick={() => setChoice((c) => ({ ...c, [row]: toggleLimited(c[row], o, limits[row]) }))}
+                    >
+                      {label(o)}
+                    </button>
+                  ))}
+                  <AddOption onAdd={(name) => addOption(row, name)} />
+                </div>
               </div>
-            </div>
-            <div className="review-row">
-              <h3>Mood <small>up to {MAX_MOODS}</small></h3>
-              <div className="review-chips">
-                {MOODS.map((m) => (
-                  <button key={m} className={`review-chip${choice.moods.includes(m) ? " is-on" : ""}`} onClick={() => setChoice((c) => ({ ...c, moods: toggleLimited(c.moods, m, MAX_MOODS) }))}>
-                    {label(m)}
-                  </button>
-                ))}
-              </div>
-            </div>
+            ))}
             <div className="review-row">
               <h3>Rating <small>5 stars → AAA · 1–4 stars or a note → Read</small></h3>
               <div className="review-stars" role="radiogroup" aria-label="Rating">
@@ -344,11 +401,10 @@ export default function ReviewLinks({ onClose, onToast }: { onClose: () => void;
                 </div>
               </div>
             </div>
-            <input
-              className="review-note"
-              placeholder="Note (optional) — saved in Raindrop, e.g. “great riser at 0:12”"
-              value={note}
-              onChange={(e) => setNote(e.target.value)}
+            <ReviewNoteField
+              key={current.id}
+              onChange={setNote}
+              placeholder="Note (optional) — saved in Raindrop, e.g. “great riser at 0:12”. Shift+Enter: new line"
             />
           </section>
         </div>

@@ -51,8 +51,8 @@ User-facing docs, setup and build steps: **README.md**.
 - Raindrop.io (`src/lib/raindrop.ts`, `src-tauri/src/raindrop.rs`): personal "test token" pasted in Settings → Saved links,
   per device (desktop: keychain entry "raindrop", calls made natively; web: localStorage `notewell-raindrop-token`, direct
   fetch — Raindrop's API allows CORS). The `[[` list shows a "Saved links · Raindrop.io" group (debounced search, newest
-  answer wins); picking one inserts a `linkPreview` with `raindropId` + `collection` (no Microlink fetch) and appends
-  "Notewell: <note title>" to the bookmark's note in Raindrop. Cards show "Also in <other notes>" via `notesWithBookmark`.
+  answer wins); picking one inserts a `linkPreview` with `raindropId` + `collection` (no Microlink fetch) and tags the bookmark
+  `in-notewell` in Raindrop (`markInNotewell`; old "Notewell: <title>" note lines are removed whenever a bookmark is updated). Cards show "Also in <other notes>" via `notesWithBookmark`.
 - Spell check English + Dutch: Windows/WebView2 only checks languages in its `spellcheck.dictionaries` pref, so
   `enable_spellcheck_languages` (lib.rs, start of `run()`) adds en-US + nl-NL to
   `%LOCALAPPDATA%\com.notewell.desktop\EBWebView\Default\Preferences` before any webview starts (Rust test included).
@@ -72,9 +72,11 @@ User-facing docs, setup and build steps: **README.md**.
   over each item's first line (text looked dimmed on ⌘A). Test selection changes in real WebKit, not only Chromium.
 - Review mode for saved links (`components/ReviewLinks.tsx`, sidebar "Review links" when Raindrop is connected): pages
   through Raindrop links without a `g/` tag (newest first, 50 per page), YouTube/Vimeo inline, others cover + Open. Fixed tag list
-  in `src/lib/reviewTags.ts` (`g/` genre ≤2, `m/` mood ≤2, `e/` energy, rating `★1`–`★5`, `s/sfx`, `x/not-useful`); saving replaces
+  in `src/lib/reviewTags.ts` (`g/` genre ≤2, `m/` mood ≤2, `k/` kind ≤3 (format/sector), `e/` energy, rating `★1`–`★5`, `s/sfx`, `x/not-useful`); saving replaces
   only scheme tags and keeps the link's other tags. On save the link moves (same PUT, `collection.$id`): 5 stars → collection "AAA",
   else rated 1–4 stars or has a note (typed or already in Raindrop) → "Read" (`targetCollection`; collections found by exact name, re-checked once). Skips are per device (localStorage `notewell-review-skipped`).
+  Rows (Genre/Mood/Kind) = built-in options + the user's own: any Raindrop tag with that prefix (`GET tags`) and "+" (inline
+  field; Enter adds, stops propagation so it doesn't Save & next). Own options exist only as Raindrop tags — no other storage.
 - Safety net: `components/ErrorBoundary.tsx` around the whole app (main.tsx) and around the open note (App.tsx).
 - Web: the side-status-bar check measures the page (forces layout), so it runs only on rotate/fold/resize/reopen, not on
   scroll/typing (viewport.ts `checkSideStatus`).
