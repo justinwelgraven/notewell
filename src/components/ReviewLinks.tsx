@@ -422,6 +422,9 @@ export default function ReviewLinks({ onClose, onToast }: { onClose: () => void;
                   <button className={`review-chip${choice.sfx ? " is-on" : ""}`} onClick={() => setChoice((c) => ({ ...c, sfx: !c.sfx }))} title="Saved for the sound design">
                     sound design
                   </button>
+                  <button className={`review-chip${choice.sync ? " is-on" : ""}`} onClick={() => setChoice((c) => ({ ...c, sync: !c.sync }))} title="Saved for the sync">
+                    sync
+                  </button>
                 </div>
               </div>
             </div>

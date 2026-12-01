@@ -44,6 +44,7 @@ export const TOP_COLLECTION = "AAA"; // 5 stars
 export const READ_COLLECTION = "Read"; // rated 1–4 stars, or has a note
 export const SFX_TAG = "s/sfx"; // saved for the sound design
 export const MIX_TAG = "s/mix"; // saved for the mix
+export const SYNC_TAG = "s/sync"; // saved for the sync
 export const NOT_USEFUL_TAG = "x/not-useful";
 
 /** Tags that belong to this scheme (replaced when saving); anything else on a link is left alone. */
@@ -97,6 +98,7 @@ export interface ReviewChoice {
   rating: number | null;
   sfx: boolean;
   mix: boolean;
+  sync: boolean;
 }
 
 export const emptyChoice = (): ReviewChoice => ({
@@ -108,6 +110,7 @@ export const emptyChoice = (): ReviewChoice => ({
   rating: null,
   sfx: false,
   mix: false,
+  sync: false,
 });
 
 /** The scheme tags a link already has, as a choice (for going back, or links tagged before). */
@@ -127,6 +130,7 @@ export function choiceFromTags(tags: string[]): ReviewChoice {
     rating: r ? Number(r[1]) : null,
     sfx: lower.includes(SFX_TAG),
     mix: lower.includes(MIX_TAG),
+    sync: lower.includes(SYNC_TAG),
   };
 }
 
@@ -140,6 +144,7 @@ export function tagsFromChoice(c: ReviewChoice): string[] {
     ...(c.rating ? [ratingTag(c.rating)] : []),
     ...(c.sfx ? [SFX_TAG] : []),
     ...(c.mix ? [MIX_TAG] : []),
+    ...(c.sync ? [SYNC_TAG] : []),
   ];
 }
 

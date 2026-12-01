@@ -72,7 +72,7 @@ User-facing docs, setup and build steps: **README.md**.
   over each item's first line (text looked dimmed on ⌘A). Test selection changes in real WebKit, not only Chromium.
 - Review mode for saved links (`components/ReviewLinks.tsx`, sidebar "Review links" when Raindrop is connected): pages
   through Raindrop links without a `g/` tag (newest first, 50 per page), YouTube/Vimeo inline, others cover + Open. Fixed tag list
-  in `src/lib/reviewTags.ts` (`g/` genre ≤2, `m/` mood ≤2, `k/` format ≤2, `t/` subject ≤2 (Kind was split 2026-12-01; old `k/<subject>` tags are read as subjects and re-saved as `t/`), `e/` energy, rating `★1`–`★5`, `s/sfx`, `s/mix`, `x/not-useful`); saving replaces
+  in `src/lib/reviewTags.ts` (`g/` genre ≤2, `m/` mood ≤2, `k/` format ≤2, `t/` subject ≤2 (Kind was split 2026-12-01; old `k/<subject>` tags are read as subjects and re-saved as `t/`), `e/` energy, rating `★1`–`★5`, `s/sfx`, `s/mix`, `s/sync`, `x/not-useful`); saving replaces
   only scheme tags and keeps the link's other tags. On save the link moves (same PUT, `collection.$id`): 5 stars → collection "AAA",
   else rated 1–4 stars or has a note (typed or already in Raindrop) → "Read" (`targetCollection`; collections found by exact name, re-checked once). Skips are per device (localStorage `notewell-review-skipped`).
   Rows (Genre/Mood/Format/Subject) are shown A–Z (energy stays low/mid/high) = built-in options + the user's own: any Raindrop tag with that prefix (`GET tags`) and "+" (inline
