@@ -26,7 +26,7 @@ import ReviewNoteField from "./ReviewNoteField";
 /**
  * Friday review mode: goes through saved Raindrop.io links that don't have a genre yet, one at a time.
  * Watch / listen, click genre + mood (+ energy), and "Save & next" writes the tags to Raindrop.
- * Keys: Enter save & next · S skip · X not useful · ← back · 1–5 rating · L/M/H energy · F sound design.
+ * Keys: Enter save & next · S skip · X not useful · ← back · 1–5 rating · L/M/H energy.
  * On save, 5 stars move the link to the "AAA" collection; otherwise a rating (1–4 stars) or a note moves it to "Read".
  */
 
@@ -274,7 +274,6 @@ export default function ReviewLinks({ onClose, onToast }: { onClose: () => void;
       else if (e.key === "ArrowLeft") a.back();
       else if (/^[1-5]$/.test(k)) a.setChoice((c) => ({ ...c, rating: c.rating === Number(k) ? null : Number(k) }));
       else if (k === "l" || k === "m" || k === "h") a.setChoice((c) => ({ ...c, energy: ENERGIES[["l", "m", "h"].indexOf(k)] }));
-      else if (k === "f") a.setChoice((c) => ({ ...c, sfx: !c.sfx }));
       else return;
       e.preventDefault();
     };
@@ -379,7 +378,7 @@ export default function ReviewLinks({ onClose, onToast }: { onClose: () => void;
                 <h3>Extra</h3>
                 <div className="review-chips">
                   <button className={`review-chip${choice.sfx ? " is-on" : ""}`} onClick={() => setChoice((c) => ({ ...c, sfx: !c.sfx }))} title="Saved for the sound design">
-                    sound design <kbd>F</kbd>
+                    sound design
                   </button>
                   <button className={`review-chip${choice.mix ? " is-on" : ""}`} onClick={() => setChoice((c) => ({ ...c, mix: !c.mix }))} title="Saved for the mix">
                     mix
