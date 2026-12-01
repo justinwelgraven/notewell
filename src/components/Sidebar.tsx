@@ -529,14 +529,6 @@ export default function Sidebar(p: Props) {
             ))}
         </div>
 
-        <div className="sb-spacer" />
-
-        <button className={`sb-item${is({ kind: "trash" }) ? " is-active" : ""}`} onClick={() => p.onView({ kind: "trash" })}>
-          <Icon name="trash" size={18} />
-          <span>Trash</span>
-          {trashCount > 0 && <span className="sb-count">{trashCount}</span>}
-        </button>
-
         {/* Saved-link tools (Raindrop.io), apart from the note views */}
         {raindropOn && (
           <div className="sb-tools">
@@ -550,6 +542,14 @@ export default function Sidebar(p: Props) {
             </button>
           </div>
         )}
+
+        <div className="sb-spacer" />
+
+        <button className={`sb-item${is({ kind: "trash" }) ? " is-active" : ""}`} onClick={() => p.onView({ kind: "trash" })}>
+          <Icon name="trash" size={18} />
+          <span>Trash</span>
+          {trashCount > 0 && <span className="sb-count">{trashCount}</span>}
+        </button>
       </nav>
       {p.sync?.dropbox.connected && (
         <button
