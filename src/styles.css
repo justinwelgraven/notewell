@@ -241,6 +241,7 @@ body.is-resizing iframe { pointer-events: none; }
 }
 .sb-empty { padding: 4px 0 6px 42px; font-size: 13px; color: var(--sb-muted); }
 .sb-spacer { flex: 1; min-height: 16px; }
+.sb-tools { margin-top: 18px; padding-top: 10px; border-top: 1px solid var(--border); }
 
 /* ============ Note list ============ */
 .notelist {

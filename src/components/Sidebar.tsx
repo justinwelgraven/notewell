@@ -456,19 +456,6 @@ export default function Sidebar(p: Props) {
           </button>
         )}
 
-        {raindropOn && (
-          <button className="sb-item" onClick={p.onFindReferences} title="Find saved links by genre, mood, format … for a brief">
-            <Icon name="search" size={18} />
-            <span>Find references</span>
-          </button>
-        )}
-        {raindropOn && (
-          <button className="sb-item" onClick={p.onReviewLinks} title="Tag saved Raindrop.io links by genre and mood">
-            <Icon name="video" size={18} />
-            <span>Review links</span>
-          </button>
-        )}
-
         <div className="sb-group">
           <div className="sb-item sb-group-head">
             <button className="sb-caret" onClick={() => setNbOpen((o) => !o)} title={nbOpen ? "Collapse" : "Expand"}>
@@ -549,6 +536,20 @@ export default function Sidebar(p: Props) {
           <span>Trash</span>
           {trashCount > 0 && <span className="sb-count">{trashCount}</span>}
         </button>
+
+        {/* Saved-link tools (Raindrop.io), apart from the note views */}
+        {raindropOn && (
+          <div className="sb-tools">
+            <button className="sb-item" onClick={p.onFindReferences} title="Find saved links by genre, mood, format … for a brief">
+              <Icon name="search" size={18} />
+              <span>Find references</span>
+            </button>
+            <button className="sb-item" onClick={p.onReviewLinks} title="Tag saved Raindrop.io links by genre and mood">
+              <Icon name="video" size={18} />
+              <span>Review links</span>
+            </button>
+          </div>
+        )}
       </nav>
       {p.sync?.dropbox.connected && (
         <button
