@@ -12,12 +12,14 @@ export function providerOf(src: string): Provider | null {
   return null;
 }
 
-/** The embed address with the player's message API switched on. */
+/**
+ * The embed address with the player's message API switched on. No "origin" parameter: the player
+ * answers fine without it (tested), and the Mac app's tauri://localhost address could be refused.
+ */
 export function withPlayerApi(src: string): string {
   if (providerOf(src) !== "youtube") return src;
   const u = new URL(src);
   u.searchParams.set("enablejsapi", "1");
-  u.searchParams.set("origin", location.origin);
   return u.toString();
 }
 
@@ -42,11 +44,19 @@ export function timesIn(text: string): { label: string; seconds: number }[] {
 }
 
 /**
- * Connects to a player iframe. Returns getTime() (last known time, in seconds) and seek(seconds),
- * plus a cleanup function.
+ * Connects to a player iframe. Returns getTime() (the current time in seconds, or null when the
+ * player hasn't answered) and seek(seconds), plus a cleanup function.
+ *
+ * Tested message formats (2026-12-01, browser + Windows app):
+ *  - YouTube: after {event:"listening"} the player sends "onReady" and then "infoDelivery" with
+ *    info.currentTime several times a second while playing.
+ *  - Vimeo: sends the time as event "playProgress" (not "timeupdate"); {method:"getCurrentTime"}
+ *    is answered with {method:"getCurrentTime", value}.
  */
 export function connectPlayer(iframe: HTMLIFrameElement, provider: Provider) {
-  let time = 0;
+  let time: number | null = null;
+  let ready = false;
+  let answer: ((t: number) => void) | null = null;
   const target = provider === "youtube" ? "https://www.youtube.com" : "https://player.vimeo.com";
   const post = (msg: unknown) => iframe.contentWindow?.postMessage(JSON.stringify(msg), "*");
 
@@ -60,23 +70,58 @@ export function connectPlayer(iframe: HTMLIFrameElement, provider: Provider) {
         return;
       }
     }
-    if (provider === "youtube" && data?.event === "infoDelivery" && typeof data.info?.currentTime === "number") time = data.info.currentTime;
-    if (provider === "vimeo" && data?.event === "timeupdate" && typeof data.data?.seconds === "number") time = data.data.seconds;
-    if (provider === "vimeo" && data?.event === "ready") post({ method: "addEventListener", value: "timeupdate" });
+    if (!data || typeof data !== "object") return;
+    if (provider === "youtube") {
+      if (data.event === "onReady" || data.event === "initialDelivery" || data.event === "alreadyInitialized") ready = true;
+      if (data.event === "infoDelivery" && typeof data.info?.currentTime === "number") {
+        ready = true;
+        time = data.info.currentTime;
+      }
+    } else {
+      if (data.event === "ready") {
+        ready = true;
+        post({ method: "addEventListener", value: "timeupdate" });
+        post({ method: "addEventListener", value: "playProgress" });
+      }
+      if ((data.event === "timeupdate" || data.event === "playProgress") && typeof data.data?.seconds === "number") time = data.data.seconds;
+      if (data.method === "getCurrentTime" && typeof data.value === "number") {
+        time = data.value;
+        answer?.(data.value);
+      }
+    }
   };
   window.addEventListener("message", onMessage);
 
-  // Ask the player to report its time.
+  // Ask the player to report its time, until it answers (a message every 1.5 s is cheap).
   const hello = () => {
+    if (ready) return;
     if (provider === "youtube") post({ event: "listening", id: 1, channel: "widget" });
-    else post({ method: "addEventListener", value: "timeupdate" });
+    else post({ method: "addEventListener", value: "playProgress" });
   };
   iframe.addEventListener("load", hello);
-  const retry = window.setInterval(hello, 1500); // until the player is ready (cheap, a message)
-  window.setTimeout(() => window.clearInterval(retry), 12000);
+  const retry = window.setInterval(() => (ready ? window.clearInterval(retry) : hello()), 1500);
+  const stopRetry = window.setTimeout(() => window.clearInterval(retry), 120000);
 
   return {
-    getTime: () => time,
+    /** The current time: Vimeo is asked directly; YouTube reports it by itself while playing. */
+    getTime: (): Promise<number | null> => {
+      if (provider === "youtube") {
+        if (time != null) return Promise.resolve(time);
+        ready = false;
+        hello();
+        return new Promise((res) => window.setTimeout(() => res(time), 800));
+      }
+      return new Promise((res) => {
+        const done = (t: number | null) => {
+          answer = null;
+          window.clearTimeout(timer);
+          res(t);
+        };
+        const timer = window.setTimeout(() => done(time), 800);
+        answer = done;
+        post({ method: "getCurrentTime" });
+      });
+    },
     seek: (seconds: number) => {
       time = seconds;
       if (provider === "youtube") {
@@ -91,6 +136,8 @@ export function connectPlayer(iframe: HTMLIFrameElement, provider: Provider) {
       window.removeEventListener("message", onMessage);
       iframe.removeEventListener("load", hello);
       window.clearInterval(retry);
+      window.clearTimeout(stopRetry);
+      answer = null;
     },
     target,
   };

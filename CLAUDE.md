@@ -82,8 +82,11 @@ User-facing docs, setup and build steps: **README.md**.
   background pass (`lib/reviewScan.ts` `loadAllLinks`, session cache shared with Find references, kept current via
   `updateCachedLink`/`forgetCachedLinks`); duplicates by video id (`duplicateKey`) → "Keep this one" = `mergeDuplicates`
   (tags + notes merged, others → Raindrop Trash via DELETE raindrop/{id}); "Mark moment" (T) reads the player time over
-  postMessage (`lib/playerControl.ts`, YouTube needs enablejsapi=1) and writes "m:ss — " into the note; times in notes are
-  chips that seek the player. "Reviewed this week" is per device (localStorage `notewell-review-week`).
+  postMessage (`lib/playerControl.ts`, YouTube needs enablejsapi=1, no `origin` param) and writes "m:ss — " into the note; times in notes are
+  chips that seek the player. Vimeo reports time as event `playProgress` (NOT `timeupdate` — that bug gave 0:00); on mark
+  Vimeo is asked `getCurrentTime`. Verified in browser + Windows test copy (WebView2) 2026-12-01.
+  Reading all links: Raindrop GETs retry 3× (`call` in raindrop.ts), one shared reqwest client (raindrop.rs), and
+  `loadAllLinks` keeps pages already read so "Try again" in Find references continues where it stopped. "Reviewed this week" is per device (localStorage `notewell-review-week`).
 - Find references (`components/FindReferences.tsx`, `lib/findRefs.ts`): filters the session copy of all links locally (OR
   within a row, AND across rows, min rating, extras, words); best rated first; "Create note" → new note with linkPreview
   cards (raindropId) + tags them in-notewell.

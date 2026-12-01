@@ -329,10 +329,17 @@ ${noteLine}`.trim() : b.note });
   };
 
   // ---- Moments: the player's current time into the note ----
-  const markMoment = () => {
+  const markMoment = async () => {
+    const p = player.current;
+    if (!noteEditor.current || !p) return;
+    const seconds = await p.getTime();
     const ed = noteEditor.current;
-    if (!ed || !player.current) return;
-    const stamp = `${formatTime(player.current.getTime())} — `;
+    if (!ed || ed.isDestroyed || player.current !== p) return; // moved on to another link meanwhile
+    if (seconds == null) {
+      window.dispatchEvent(new CustomEvent("notewell:toast", { detail: "The player hasn't reported its time yet. Press play first, then mark the moment." }));
+      return;
+    }
+    const stamp = `${formatTime(seconds)} — `;
     const chain = ed.chain().focus("end");
     (ed.isEmpty ? chain : chain.setHardBreak()).insertContent(stamp).run();
   };

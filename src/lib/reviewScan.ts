@@ -50,19 +50,25 @@ export interface ScanResult {
 let allLinks: Promise<Bookmark[]> | null = null;
 let cached: Bookmark[] | null = null;
 const progressListeners = new Set<(n: number) => void>();
+/** Pages read so far: when reading stops halfway (connection lost), trying again continues here. */
+let partial: { pages: Bookmark[][] } = { pages: [] };
 
 /** Reads all links, a page at a time (about 40 requests for 2,000 links); later calls reuse them. */
 export function loadAllLinks(onProgress?: (loaded: number) => void): Promise<Bookmark[]> {
   if (onProgress) progressListeners.add(onProgress);
   if (!allLinks) {
     allLinks = (async () => {
-      const all: Bookmark[] = [];
-      for (let page = 0; ; page++) {
+      const count = () => partial.pages.reduce((n, p) => n + p.length, 0);
+      for (let page = partial.pages.length; ; page++) {
         const { items, done } = await bookmarksPage(page);
-        all.push(...items);
-        progressListeners.forEach((l) => l(all.length));
+        partial.pages.push(items);
+        progressListeners.forEach((l) => l(count()));
         if (done) break;
       }
+      // Pages can overlap by a link or two if links were saved meanwhile.
+      const seen = new Set<number>();
+      const all = partial.pages.flat().filter((b) => !seen.has(b.id) && (seen.add(b.id), true));
+      partial = { pages: [] };
       cached = all;
       return all;
     })();

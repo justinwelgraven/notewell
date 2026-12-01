@@ -63,7 +63,26 @@ export class RaindropError extends Error {
   }
 }
 
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+/** A dropped connection, "busy" or a server hiccup: worth trying again. */
+const isTransient = (e: unknown) =>
+  e instanceof RaindropError ? e.status === 0 || e.status === 429 || e.status >= 500 : /offline|error sending request|timed? ?out|connection/i.test(String(e));
+
+/** Reads (GET) are tried up to 4 times (after 1, 3 and 8 s; 20 s when Raindrop says it's busy). */
 async function call<T>(method: "GET" | "PUT" | "DELETE", path: string, body?: unknown): Promise<T> {
+  if (method !== "GET") return callOnce<T>(method, path, body);
+  const delays = [1000, 3000, 8000];
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await callOnce<T>(method, path, body);
+    } catch (e) {
+      if (attempt >= delays.length || !isTransient(e)) throw e;
+      await wait(e instanceof RaindropError && e.status === 429 ? 20000 : delays[attempt]);
+    }
+  }
+}
+
+async function callOnce<T>(method: "GET" | "PUT" | "DELETE", path: string, body?: unknown): Promise<T> {
   let status: number;
   let text: string;
   if (isTauri) {

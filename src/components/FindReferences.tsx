@@ -54,18 +54,23 @@ export default function FindReferences({
   const [playing, setPlaying] = useState<number | null>(null);
   const [shown, setShown] = useState(SHOW);
 
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     let live = true;
+    setError(null);
     loadAllLinks((n) => live && setLoaded(n))
       .then((a) => live && setAll(a))
-      .catch((e) => live && setError(e instanceof Error ? e.message : String(e)));
+      .catch((e) => {
+        const msg = e instanceof Error ? e.message : String(e);
+        live && setError(/offline|sending request|connection|timed? ?out/i.test(msg) ? "The connection to Raindrop.io dropped while reading your links." : msg);
+      });
     allTags()
       .then((t) => live && setTags(t.map((x) => x.name)))
       .catch(() => {});
     return () => {
       live = false;
     };
-  }, []);
+  }, [attempt]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && !document.querySelector(".refs .modal") && onClose();
@@ -155,7 +160,14 @@ export default function FindReferences({
         </aside>
 
         <section className="refs-results">
-          {error && <p className="review-empty">{error}</p>}
+          {error && (
+            <div className="review-empty">
+              <p>{error}</p>
+              <button className="btn btn-secondary" onClick={() => setAttempt((n) => n + 1)}>
+                Try again{loaded ? ` (continues from ${loaded.toLocaleString()})` : ""}
+              </button>
+            </div>
+          )}
           {all && !results.length && <p className="refs-none">No saved links match. Try fewer filters.</p>}
           <div className="refs-grid">
             {results.slice(0, shown).map((b) => {

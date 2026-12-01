@@ -44,10 +44,19 @@ pub async fn raindrop_request(method: String, path: String, body: Option<String>
         return Err("bad path".into());
     }
     let url = format!("https://api.raindrop.io/rest/v1/{path}");
-    let client = reqwest::Client::builder()
-        .timeout(Duration::from_secs(20))
-        .build()
-        .map_err(|e| e.to_string())?;
+    // One client for the whole session: it keeps the connection open between calls (reading all
+    // links is ~40 calls in a row; a new connection for each one sometimes failed halfway).
+    static CLIENT: std::sync::OnceLock<reqwest::Client> = std::sync::OnceLock::new();
+    let client = match CLIENT.get() {
+        Some(c) => c.clone(),
+        None => {
+            let c = reqwest::Client::builder()
+                .timeout(Duration::from_secs(30))
+                .build()
+                .map_err(|e| e.to_string())?;
+            CLIENT.get_or_init(|| c).clone()
+        }
+    };
     let req = match method.as_str() {
         "GET" => client.get(&url),
         "PUT" => client
