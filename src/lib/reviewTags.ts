@@ -18,7 +18,11 @@ export const MAX_MOODS = 2;
 export const genreTag = (g: string) => `g/${g}`;
 export const moodTag = (m: string) => `m/${m}`;
 export const energyTag = (e: string) => `e/${e}`;
-export const STAR_TAG = "★5";
+/** Rating 1–5 as a tag: ★1 … ★5 (a brief can search #★5). */
+export const ratingTag = (n: number) => `★${n}`;
+/** Where reviewed links go in Raindrop (collections with exactly these names). */
+export const TOP_COLLECTION = "AAA"; // 5 stars
+export const READ_COLLECTION = "Read"; // has a note
 export const SFX_TAG = "s/sfx";
 export const NOT_USEFUL_TAG = "x/not-useful";
 
@@ -36,11 +40,12 @@ export interface ReviewChoice {
   genres: string[];
   moods: string[];
   energy: string | null;
-  star: boolean;
+  /** 1–5 stars, or none. */
+  rating: number | null;
   sfx: boolean;
 }
 
-export const emptyChoice = (): ReviewChoice => ({ genres: [], moods: [], energy: null, star: false, sfx: false });
+export const emptyChoice = (): ReviewChoice => ({ genres: [], moods: [], energy: null, rating: null, sfx: false });
 
 /** The scheme tags a link already has, as a choice (for going back, or links tagged before). */
 export function choiceFromTags(tags: string[]): ReviewChoice {
@@ -50,7 +55,10 @@ export function choiceFromTags(tags: string[]): ReviewChoice {
     genres: pick("g", GENRES),
     moods: pick("m", MOODS),
     energy: ENERGIES.find((e) => lower.includes(`e/${e}`)) ?? null,
-    star: tags.includes(STAR_TAG),
+    rating: (() => {
+      const r = tags.map((t) => /^★([1-5])$/.exec(t)).find(Boolean);
+      return r ? Number(r[1]) : null;
+    })(),
     sfx: lower.includes(SFX_TAG),
   };
 }
@@ -60,7 +68,7 @@ export function tagsFromChoice(c: ReviewChoice): string[] {
     ...c.genres.map(genreTag),
     ...c.moods.map(moodTag),
     ...(c.energy ? [energyTag(c.energy)] : []),
-    ...(c.star ? [STAR_TAG] : []),
+    ...(c.rating ? [ratingTag(c.rating)] : []),
     ...(c.sfx ? [SFX_TAG] : []),
   ];
 }
@@ -70,4 +78,14 @@ export function toggleLimited(list: string[], item: string, max: number): string
   if (list.includes(item)) return list.filter((x) => x !== item);
   const next = [...list, item];
   return next.length > max ? next.slice(next.length - max) : next;
+}
+
+/**
+ * Which Raindrop collection a reviewed link moves to: 5 stars → AAA (wins, a link can only be in one
+ * collection); otherwise a link with a note → Read; otherwise it stays where it is.
+ */
+export function targetCollection(rating: number | null, hasNote: boolean): string | null {
+  if (rating === 5) return TOP_COLLECTION;
+  if (hasNote) return READ_COLLECTION;
+  return null;
 }

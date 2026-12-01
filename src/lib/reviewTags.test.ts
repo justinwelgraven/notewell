@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { choiceFromTags, emptyChoice, isReviewed, isSchemeTag, tagsFromChoice, toggleLimited } from "./reviewTags";
+import { choiceFromTags, emptyChoice, isReviewed, isSchemeTag, tagsFromChoice, targetCollection, toggleLimited } from "./reviewTags";
 
 describe("review tags", () => {
   it("knows its own tags and leaves others alone", () => {
@@ -20,9 +20,9 @@ describe("review tags", () => {
   });
 
   it("choice ↔ tags round trip", () => {
-    const c = { genres: ["hiphop", "trap"], moods: ["upbeat"], energy: "high", star: true, sfx: true };
+    const c = { genres: ["hiphop", "trap"], moods: ["upbeat"], energy: "high", rating: 4, sfx: true };
     const tags = tagsFromChoice(c);
-    expect(tags).toEqual(["g/hiphop", "g/trap", "m/upbeat", "e/high", "★5", "s/sfx"]);
+    expect(tags).toEqual(["g/hiphop", "g/trap", "m/upbeat", "e/high", "★4", "s/sfx"]);
     expect(choiceFromTags([...tags, "nike"])).toEqual(c);
     expect(tagsFromChoice(emptyChoice())).toEqual([]);
   });
@@ -34,5 +34,20 @@ describe("review tags", () => {
     g = toggleLimited(g, "house", 2);
     expect(g).toEqual(["rock", "house"]);
     expect(toggleLimited(g, "rock", 2)).toEqual(["house"]);
+  });
+
+  it("ratings are scheme tags; a link keeps one rating", () => {
+    expect(isSchemeTag("★1")).toBe(true);
+    expect(choiceFromTags(["★3"]).rating).toBe(3);
+    expect(choiceFromTags([]).rating).toBe(null);
+    expect(tagsFromChoice({ ...emptyChoice(), rating: 5 })).toEqual(["★5"]);
+  });
+
+  it("5 stars go to AAA (even with a note); a note alone goes to Read; otherwise nowhere", () => {
+    expect(targetCollection(5, false)).toBe("AAA");
+    expect(targetCollection(5, true)).toBe("AAA");
+    expect(targetCollection(4, true)).toBe("Read");
+    expect(targetCollection(null, true)).toBe("Read");
+    expect(targetCollection(3, false)).toBe(null);
   });
 });

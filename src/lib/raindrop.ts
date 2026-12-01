@@ -243,12 +243,26 @@ export async function saveReviewTags(
   schemeTags: string[],
   isSchemeTag: (t: string) => boolean,
   noteLine?: string,
+  /** Also move the link to this collection (same request). */
+  moveToCollection?: number | null,
 ): Promise<string[]> {
   const tags = [...b.tags.filter((t) => !isSchemeTag(t)), ...schemeTags];
-  const body: { tags: string[]; note?: string } = { tags };
+  const body: { tags: string[]; note?: string; collection?: { $id: number } } = { tags };
   const line = noteLine?.trim();
   if (line) body.note = b.note.trim() ? `${b.note.trimEnd()}
 ${line}` : line;
+  if (moveToCollection != null && moveToCollection !== b.collectionId) body.collection = { $id: moveToCollection };
   await call("PUT", `raindrop/${b.id}`, body);
   return tags;
+}
+
+/** A collection's id by its exact name (case and surrounding spaces ignored), or null if there isn't one. */
+export async function collectionIdByName(name: string): Promise<number | null> {
+  const want = name.trim().toLowerCase();
+  const find = (m: Map<number, string>) => [...m].find(([id, title]) => id !== -1 && title.trim().toLowerCase() === want)?.[0] ?? null;
+  const found = find(await collectionNames());
+  if (found != null) return found;
+  // Names are remembered for the session: re-check once, in case the collection was just created.
+  collections = null;
+  return find(await collectionNames());
 }

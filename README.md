@@ -18,7 +18,8 @@ Built with [Tauri 2](https://tauri.app) (native shell) + React + [TipTap](https:
 - Links between notes: type `[[` and pick a note; the note you link to shows "Linked from" at the bottom
 - Tags: rename or delete a tag everywhere (⋯ next to the tag in the sidebar, or double-click it)
 - Review links (with Raindrop.io connected): go through saved links without a genre one at a time — watch, click genre / mood /
-  energy, Save & next writes the tags to Raindrop (keys: Enter save · S skip · X not useful · ← back · 1/2/3 energy · 5 favourite).
+  energy, Save & next writes the tags to Raindrop (keys: Enter save · S skip · X not useful · ← back · 1–5 stars · L/M/H energy).
+  5 stars moves the link to the "AAA" collection in Raindrop; otherwise a link with a note moves to "Read"
   Then in Raindrop a brief is one search, e.g. `#g/hiphop #m/upbeat #e/high`
 - Notebook stacks: ⋯ next to a notebook → Add to stack… groups notebooks, Evernote-style
 - Paste a website link → preview card (title, description, image). On the web/iPhone version the preview comes from Microlink (a public link-preview service, which sees the pasted link)

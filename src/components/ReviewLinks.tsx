@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { bookmarksPage, collectionNames, saveReviewTags, type Bookmark } from "../lib/raindrop";
+import { bookmarksPage, collectionIdByName, collectionNames, saveReviewTags, type Bookmark } from "../lib/raindrop";
 import {
   ENERGIES,
   GENRES,
@@ -12,6 +12,7 @@ import {
   isReviewed,
   isSchemeTag,
   tagsFromChoice,
+  targetCollection,
   toggleLimited,
   type ReviewChoice,
 } from "../lib/reviewTags";
@@ -22,7 +23,8 @@ import { Icon } from "./Icon";
 /**
  * Friday review mode: goes through saved Raindrop.io links that don't have a genre yet, one at a time.
  * Watch / listen, click genre + mood (+ energy), and "Save & next" writes the tags to Raindrop.
- * Keys: Enter save & next · S skip · X not useful · ← back · 1/2/3 energy · 5 favourite · F sound design.
+ * Keys: Enter save & next · S skip · X not useful · ← back · 1–5 rating · L/M/H energy · F sound design.
+ * On save, 5 stars move the link to the "AAA" collection; otherwise a link with a note moves to "Read".
  */
 
 const SKIPPED_KEY = "notewell-review-skipped";
@@ -59,6 +61,13 @@ export default function ReviewLinks({ onClose, onToast }: { onClose: () => void;
   const [history, setHistory] = useState<Done[]>([]);
   const [reviewedCount, setReviewedCount] = useState(0);
   const [skipped, setSkipped] = useState<Set<number>>(loadSkipped);
+  /** Short "Moved to AAA" message after a save. */
+  const [moved, setMoved] = useState<string | null>(null);
+  useEffect(() => {
+    if (!moved) return;
+    const t = setTimeout(() => setMoved(null), 2500);
+    return () => clearTimeout(t);
+  }, [moved]);
   const page = useRef(0);
   const loadingRef = useRef(false);
   const seen = useRef(new Set<number>());
@@ -135,12 +144,20 @@ export default function ReviewLinks({ onClose, onToast }: { onClose: () => void;
     setQueue((q) => q.slice(1));
   };
 
-  const save = (tags: string[], noteLine?: string) => {
+  const save = (tags: string[], noteLine?: string, moveTo?: string | null) => {
     if (!current) return;
     const b = current;
     next({ bookmark: b, tagsBefore: b.tags, saved: true });
     setReviewedCount((n) => n + 1);
-    saveReviewTags(b, tags, isSchemeTag, noteLine).catch((e) => {
+    (async () => {
+      let target: number | null = null;
+      if (moveTo) {
+        target = await collectionIdByName(moveTo);
+        if (target == null) onToast(`There's no collection called “${moveTo}” in Raindrop.io: tags saved, link not moved.`);
+      }
+      await saveReviewTags(b, tags, isSchemeTag, noteLine, target);
+      if (target != null && target !== b.collectionId) setMoved(`Moved to ${moveTo}`);
+    })().catch((e) => {
       onToast(`Couldn't save tags for “${b.title.slice(0, 40)}”: ${e instanceof Error ? e.message : e}`);
       setQueue((q) => [b, ...q]); // back in front, so nothing is lost
       setReviewedCount((n) => n - 1);
@@ -149,7 +166,8 @@ export default function ReviewLinks({ onClose, onToast }: { onClose: () => void;
 
   const saveAndNext = () => {
     if (!current || !choice.genres.length) return;
-    save(tagsFromChoice(choice), note ? `Review: ${note}` : undefined);
+    const hasNote = !!note.trim() || !!current.note.trim();
+    save(tagsFromChoice(choice), note.trim() ? `Review: ${note.trim()}` : undefined, targetCollection(choice.rating, hasNote));
   };
   const notUseful = () => current && save([NOT_USEFUL_TAG]);
   const skip = () => {
@@ -202,8 +220,8 @@ export default function ReviewLinks({ onClose, onToast }: { onClose: () => void;
       if (k === "s") a.skip();
       else if (k === "x") a.notUseful();
       else if (e.key === "ArrowLeft") a.back();
-      else if (k === "1" || k === "2" || k === "3") a.setChoice((c) => ({ ...c, energy: ENERGIES[Number(k) - 1] }));
-      else if (k === "5") a.setChoice((c) => ({ ...c, star: !c.star }));
+      else if (/^[1-5]$/.test(k)) a.setChoice((c) => ({ ...c, rating: c.rating === Number(k) ? null : Number(k) }));
+      else if (k === "l" || k === "m" || k === "h") a.setChoice((c) => ({ ...c, energy: ENERGIES[["l", "m", "h"].indexOf(k)] }));
       else if (k === "f") a.setChoice((c) => ({ ...c, sfx: !c.sfx }));
       else return;
       e.preventDefault();
@@ -227,7 +245,7 @@ export default function ReviewLinks({ onClose, onToast }: { onClose: () => void;
             <option key={id} value={id}>{name}</option>
           ))}
         </select>
-        <span className="review-count">{reviewedCount} reviewed</span>
+        <span className="review-count">{moved ?? `${reviewedCount} reviewed`}</span>
         <button className="ep-icon-btn" onClick={onClose} title="Close (Esc)">
           <Icon name="x" size={18} />
         </button>
@@ -289,13 +307,30 @@ export default function ReviewLinks({ onClose, onToast }: { onClose: () => void;
                 ))}
               </div>
             </div>
+            <div className="review-row">
+              <h3>Rating <small>5 stars → AAA · with a note → Read</small></h3>
+              <div className="review-stars" role="radiogroup" aria-label="Rating">
+                {[1, 2, 3, 4, 5].map((n) => (
+                  <button
+                    key={n}
+                    role="radio"
+                    aria-checked={choice.rating === n}
+                    className={`review-star${choice.rating && n <= choice.rating ? " is-on" : ""}`}
+                    title={`${n} star${n > 1 ? "s" : ""} (${n})${choice.rating === n ? " — click again to clear" : ""}`}
+                    onClick={() => setChoice((c) => ({ ...c, rating: c.rating === n ? null : n }))}
+                  >
+                    <Icon name="star" size={22} filled={!!choice.rating && n <= choice.rating} />
+                  </button>
+                ))}
+              </div>
+            </div>
             <div className="review-row review-row-inline">
               <div>
                 <h3>Energy</h3>
                 <div className="review-chips">
-                  {ENERGIES.map((e, i) => (
+                  {ENERGIES.map((e) => (
                     <button key={e} className={`review-chip${choice.energy === e ? " is-on" : ""}`} onClick={() => setChoice((c) => ({ ...c, energy: c.energy === e ? null : e }))}>
-                      {e} <kbd>{i + 1}</kbd>
+                      {e} <kbd>{e[0].toUpperCase()}</kbd>
                     </button>
                   ))}
                 </div>
@@ -303,9 +338,6 @@ export default function ReviewLinks({ onClose, onToast }: { onClose: () => void;
               <div>
                 <h3>Extra</h3>
                 <div className="review-chips">
-                  <button className={`review-chip${choice.star ? " is-on" : ""}`} onClick={() => setChoice((c) => ({ ...c, star: !c.star }))} title="One of your best references">
-                    ★ favourite <kbd>5</kbd>
-                  </button>
                   <button className={`review-chip${choice.sfx ? " is-on" : ""}`} onClick={() => setChoice((c) => ({ ...c, sfx: !c.sfx }))} title="Saved for the sound design">
                     sound design <kbd>F</kbd>
                   </button>

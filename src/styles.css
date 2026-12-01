@@ -1055,3 +1055,7 @@ html.vv-tracked .review { top: var(--app-top, 0px); bottom: auto; height: var(--
   .review-foot .btn .icon { display: none; }
   .review-count { display: none; }
 }
+.review-stars { display: flex; gap: 2px; }
+.review-star { width: 38px; height: 38px; display: grid; place-items: center; border-radius: 8px; color: var(--text-3); }
+.review-star:hover { background: var(--hover); color: #e8b400; }
+.review-star.is-on { color: #f2b705; }
