@@ -24,7 +24,7 @@ import { Icon } from "./Icon";
  * Friday review mode: goes through saved Raindrop.io links that don't have a genre yet, one at a time.
  * Watch / listen, click genre + mood (+ energy), and "Save & next" writes the tags to Raindrop.
  * Keys: Enter save & next · S skip · X not useful · ← back · 1–5 rating · L/M/H energy · F sound design.
- * On save, 5 stars move the link to the "AAA" collection; otherwise a link with a note moves to "Read".
+ * On save, 5 stars move the link to the "AAA" collection; otherwise a rating (1–4 stars) or a note moves it to "Read".
  */
 
 const SKIPPED_KEY = "notewell-review-skipped";
@@ -308,7 +308,7 @@ export default function ReviewLinks({ onClose, onToast }: { onClose: () => void;
               </div>
             </div>
             <div className="review-row">
-              <h3>Rating <small>5 stars → AAA · with a note → Read</small></h3>
+              <h3>Rating <small>5 stars → AAA · 1–4 stars or a note → Read</small></h3>
               <div className="review-stars" role="radiogroup" aria-label="Rating">
                 {[1, 2, 3, 4, 5].map((n) => (
                   <button

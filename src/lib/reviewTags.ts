@@ -22,7 +22,7 @@ export const energyTag = (e: string) => `e/${e}`;
 export const ratingTag = (n: number) => `★${n}`;
 /** Where reviewed links go in Raindrop (collections with exactly these names). */
 export const TOP_COLLECTION = "AAA"; // 5 stars
-export const READ_COLLECTION = "Read"; // has a note
+export const READ_COLLECTION = "Read"; // rated 1–4 stars, or has a note
 export const SFX_TAG = "s/sfx";
 export const NOT_USEFUL_TAG = "x/not-useful";
 
@@ -82,10 +82,10 @@ export function toggleLimited(list: string[], item: string, max: number): string
 
 /**
  * Which Raindrop collection a reviewed link moves to: 5 stars → AAA (wins, a link can only be in one
- * collection); otherwise a link with a note → Read; otherwise it stays where it is.
+ * collection); otherwise any rating (1–4 stars) or a note → Read; otherwise it stays where it is.
  */
 export function targetCollection(rating: number | null, hasNote: boolean): string | null {
   if (rating === 5) return TOP_COLLECTION;
-  if (hasNote) return READ_COLLECTION;
+  if (rating || hasNote) return READ_COLLECTION;
   return null;
 }

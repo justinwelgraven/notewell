@@ -43,11 +43,13 @@ describe("review tags", () => {
     expect(tagsFromChoice({ ...emptyChoice(), rating: 5 })).toEqual(["★5"]);
   });
 
-  it("5 stars go to AAA (even with a note); a note alone goes to Read; otherwise nowhere", () => {
+  it("5 stars go to AAA (even with a note); 1–4 stars or a note go to Read; otherwise nowhere", () => {
     expect(targetCollection(5, false)).toBe("AAA");
     expect(targetCollection(5, true)).toBe("AAA");
     expect(targetCollection(4, true)).toBe("Read");
+    expect(targetCollection(3, false)).toBe("Read");
+    expect(targetCollection(1, false)).toBe("Read");
     expect(targetCollection(null, true)).toBe("Read");
-    expect(targetCollection(3, false)).toBe(null);
+    expect(targetCollection(null, false)).toBe(null);
   });
 });

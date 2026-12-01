@@ -74,7 +74,7 @@ User-facing docs, setup and build steps: **README.md**.
   through Raindrop links without a `g/` tag (newest first, 50 per page), YouTube/Vimeo inline, others cover + Open. Fixed tag list
   in `src/lib/reviewTags.ts` (`g/` genre ≤2, `m/` mood ≤2, `e/` energy, rating `★1`–`★5`, `s/sfx`, `x/not-useful`); saving replaces
   only scheme tags and keeps the link's other tags. On save the link moves (same PUT, `collection.$id`): 5 stars → collection "AAA",
-  else has a note (typed or already in Raindrop) → "Read" (`targetCollection`; collections found by exact name, re-checked once). Skips are per device (localStorage `notewell-review-skipped`).
+  else rated 1–4 stars or has a note (typed or already in Raindrop) → "Read" (`targetCollection`; collections found by exact name, re-checked once). Skips are per device (localStorage `notewell-review-skipped`).
 - Safety net: `components/ErrorBoundary.tsx` around the whole app (main.tsx) and around the open note (App.tsx).
 - Web: the side-status-bar check measures the page (forces layout), so it runs only on rotate/fold/resize/reopen, not on
   scroll/typing (viewport.ts `checkSideStatus`).
