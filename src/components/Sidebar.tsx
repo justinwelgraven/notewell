@@ -8,6 +8,7 @@ import { quitApp } from "../lib/storage";
 import { relativeDate } from "../lib/util";
 import ScreenInfo from "./ScreenInfo";
 import type { SyncUi } from "../App";
+import { connectRaindrop, disconnectRaindrop, useRaindropConnected } from "../lib/raindrop";
 
 interface Props {
   data: AppData;
@@ -131,6 +132,70 @@ function DropboxSection({ sync }: { sync: SyncUi }) {
   );
 }
 
+function RaindropSection() {
+  const connected = useRaindropConnected();
+  const [token, setToken] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [account, setAccount] = useState<string | null>(null);
+  if (connected) {
+    return (
+      <div className="dbx">
+        <div className="dbx-row">
+          <Icon name="link" size={16} />
+          <div className="dbx-text">
+            <strong>Raindrop.io connected</strong>
+            {account && <small>{account}</small>}
+            <small>Type [[ in a note to link a saved link.</small>
+          </div>
+        </div>
+        <div className="dbx-actions">
+          <button className="btn btn-secondary btn-sm" onClick={() => disconnectRaindrop()}>Disconnect</button>
+        </div>
+      </div>
+    );
+  }
+  return (
+    <div className="dbx">
+      <div className="dbx-text">
+        <small>
+          Link your Raindrop.io bookmarks in notes. In Raindrop.io open Settings → Integrations, create an app, then
+          copy its <b>Test token</b> and paste it here.
+        </small>
+      </div>
+      <input
+        className="modal-input dbx-input"
+        placeholder="Raindrop.io test token"
+        value={token}
+        autoComplete="off"
+        autoCapitalize="off"
+        spellCheck={false}
+        onChange={(e) => setToken(e.target.value)}
+        onKeyDown={(e) => e.stopPropagation()}
+      />
+      {error && <small className="dbx-err">{error}</small>}
+      <button
+        className="btn btn-primary btn-sm"
+        disabled={!token.trim() || busy}
+        onClick={async () => {
+          setBusy(true);
+          setError(null);
+          try {
+            setAccount(await connectRaindrop(token));
+            setToken("");
+          } catch (e) {
+            setError(e instanceof Error ? e.message : String(e));
+          } finally {
+            setBusy(false);
+          }
+        }}
+      >
+        <Icon name="link" size={14} /> {busy ? "Checking…" : "Connect Raindrop.io"}
+      </button>
+    </div>
+  );
+}
+
 export interface BackupUi {
   exportBackup: () => void;
   exportMarkdown: () => void;
@@ -200,6 +265,9 @@ function SettingsPanel({ onQuickNote, sync, backup }: { onQuickNote?: () => void
           <div className="menu-sep" />
         </>
       )}
+      <div className="menu-heading">Saved links</div>
+      <RaindropSection />
+      <div className="menu-sep" />
       <div className="menu-heading">Theme</div>
       <div className="theme-seg">
         {THEMES.map((t) => (

@@ -37,6 +37,7 @@ import type { BackupUi } from "./components/Sidebar";
 import HistoryDialog from "./components/HistoryDialog";
 import ErrorBoundary from "./components/ErrorBoundary";
 import { linkedNoteIds, setCurrentNoteForLinks, setNoteLinkSource } from "./editor/NoteLink";
+import { setRaindropNotesSource } from "./lib/raindrop";
 import { deleteTag, removeStack, renameStack, renameTag, setNotebookStack, stacksOf } from "./lib/organize";
 
 export interface SyncUi {
@@ -317,6 +318,9 @@ export default function App() {
   // ---- Links between notes ("[[") ----
   useEffect(() => {
     setNoteLinkSource(() => (dataRef.current?.notes ?? []).map((n) => ({ id: n.id, title: n.title, trashed: n.trashedAt !== null })));
+    setRaindropNotesSource(() =>
+      (dataRef.current?.notes ?? []).map((n) => ({ id: n.id, title: n.title, trashed: n.trashedAt !== null, content: n.content })),
+    );
   }, []);
   useEffect(() => setCurrentNoteForLinks(selectedId), [selectedId]);
   const openNote = useCallback((id: string) => {

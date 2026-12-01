@@ -1,5 +1,9 @@
 import { Node, mergeAttributes } from "@tiptap/core";
-import { NodeViewWrapper, ReactNodeViewRenderer, type NodeViewProps } from "@tiptap/react";
+import {
+  NodeViewWrapper,
+  ReactNodeViewRenderer,
+  type NodeViewProps,
+} from "@tiptap/react";
 import { useEffect, useState } from "react";
 import { basicMeta, fetchLinkMeta } from "../lib/metadata";
 
@@ -9,6 +13,8 @@ import { hostname } from "../lib/embeds";
 import { openExternal } from "../lib/storage";
 import { Icon } from "../components/Icon";
 import { replaceWithLink } from "./SmartPaste";
+import { notesWithBookmark } from "../lib/raindrop";
+import { currentNoteForLinks } from "./NoteLink";
 
 /** A website "bookmark card": title, description, image and site name of a pasted link. */
 export const LinkPreview = Node.create({
@@ -27,6 +33,14 @@ export const LinkPreview = Node.create({
       siteName: { default: null },
       favicon: { default: null },
       status: { default: "loading" },
+      /** Set when the card is a saved Raindrop.io link (picked from the "[[" list). */
+      raindropId: {
+        default: null,
+        parseHTML: (el) => el.getAttribute("data-raindrop-id"),
+        renderHTML: (a) =>
+          a.raindropId != null ? { "data-raindrop-id": a.raindropId } : {},
+      },
+      collection: { default: null },
     };
   },
 
@@ -38,7 +52,11 @@ export const LinkPreview = Node.create({
     return [
       "div",
       mergeAttributes(HTMLAttributes, { "data-link-preview": "" }),
-      ["a", { href: HTMLAttributes.url }, HTMLAttributes.title || HTMLAttributes.url || ""],
+      [
+        "a",
+        { href: HTMLAttributes.url },
+        HTMLAttributes.title || HTMLAttributes.url || "",
+      ],
     ];
   },
 
@@ -47,15 +65,40 @@ export const LinkPreview = Node.create({
   },
 });
 
-function LinkPreviewView({ node, editor, getPos, selected, deleteNode }: NodeViewProps) {
-  const { url, title, description, image, siteName, favicon, status } = node.attrs as Record<string, string | null>;
+function LinkPreviewView({
+  node,
+  editor,
+  getPos,
+  selected,
+  deleteNode,
+}: NodeViewProps) {
+  const {
+    url,
+    title,
+    description,
+    image,
+    siteName,
+    favicon,
+    status,
+    collection,
+  } = node.attrs as Record<string, string | null>;
+  const raindropId =
+    node.attrs.raindropId != null ? Number(node.attrs.raindropId) : null;
+  const alsoIn =
+    raindropId != null
+      ? notesWithBookmark(raindropId, currentNoteForLinks())
+      : [];
   const [imgOk, setImgOk] = useState(true);
   const [iconOk, setIconOk] = useState(true);
 
   useEffect(() => {
     // "basic" = only the simple card could be made earlier: try for a full preview again (once per
     // link per session) — e.g. the preview service's daily limit has reset by now.
-    const retry = (status === "basic" || status === "error") && !!url && !retried.has(url) && navigator.onLine;
+    const retry =
+      (status === "basic" || status === "error") &&
+      !!url &&
+      !retried.has(url) &&
+      navigator.onLine;
     if ((status !== "loading" && !retry) || !url) return;
     if (retry) retried.add(url);
     let cancelled = false;
@@ -66,7 +109,9 @@ function LinkPreviewView({ node, editor, getPos, selected, deleteNode }: NodeVie
       const current = editor.state.doc.nodeAt(pos);
       if (!current || current.type.name !== "linkPreview") return;
       // Metadata arriving later shouldn't become its own undo step.
-      const tr = editor.state.tr.setNodeMarkup(pos, undefined, { ...current.attrs, ...attrs }).setMeta("addToHistory", false);
+      const tr = editor.state.tr
+        .setNodeMarkup(pos, undefined, { ...current.attrs, ...attrs })
+        .setMeta("addToHistory", false);
       editor.view.dispatch(tr);
     };
     fetchLinkMeta(url)
@@ -84,7 +129,10 @@ function LinkPreviewView({ node, editor, getPos, selected, deleteNode }: NodeVie
   const showImage = !!image && imgOk;
 
   return (
-    <NodeViewWrapper className={`lp-card${selected ? " is-selected" : ""}`} data-drag-handle>
+    <NodeViewWrapper
+      className={`lp-card${selected ? " is-selected" : ""}`}
+      data-drag-handle
+    >
       <div
         className="lp-main"
         role="link"
@@ -100,10 +148,39 @@ function LinkPreviewView({ node, editor, getPos, selected, deleteNode }: NodeVie
             {favicon && iconOk ? (
               <img src={favicon} alt="" onError={() => setIconOk(false)} />
             ) : (
-              <span className="lp-site-dot"><Icon name="globe" size={12} /></span>
+              <span className="lp-site-dot">
+                <Icon name="globe" size={12} />
+              </span>
             )}
             <span>{siteName || (url ? hostname(url) : "")}</span>
+            {raindropId != null && (
+              <span className="lp-raindrop-src" title="Saved in Raindrop.io">
+                · <Icon name="drop" size={12} /> {collection || "Raindrop.io"}
+              </span>
+            )}
           </div>
+          {alsoIn.length > 0 && (
+            <div className="lp-raindrop" onClick={(e) => e.stopPropagation()}>
+              <span className="lp-also">
+                Also in{" "}
+                {alsoIn.slice(0, 3).map((n) => (
+                  <button
+                    key={n.id}
+                    className="note-link"
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() =>
+                      window.dispatchEvent(
+                        new CustomEvent("notewell:open-note", { detail: n.id }),
+                      )
+                    }
+                  >
+                    {n.title}
+                  </button>
+                ))}
+                {alsoIn.length > 3 && <span> +{alsoIn.length - 3}</span>}
+              </span>
+            </div>
+          )}
         </div>
         {showImage && (
           <div className="lp-image">
@@ -113,10 +190,18 @@ function LinkPreviewView({ node, editor, getPos, selected, deleteNode }: NodeVie
       </div>
       {editor.isEditable && (
         <div className="node-actions" contentEditable={false}>
-          <button title="Open in browser" onClick={() => url && openExternal(url)}>
+          <button
+            title="Open in browser"
+            onClick={() => url && openExternal(url)}
+          >
             <Icon name="external" size={14} />
           </button>
-          <button title="Show as plain link" onClick={() => replaceWithLink(editor, getPos(), node.nodeSize, url!)}>
+          <button
+            title="Show as plain link"
+            onClick={() =>
+              replaceWithLink(editor, getPos(), node.nodeSize, url!)
+            }
+          >
             <Icon name="link" size={14} />
           </button>
           <button title="Remove" onClick={() => deleteNode()}>

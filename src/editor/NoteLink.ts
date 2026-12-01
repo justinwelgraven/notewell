@@ -2,11 +2,14 @@
  * Links between notes. Type "[[" and pick a note: an inline link that shows the target's current
  * title and opens it on click. The note stores the target's id (and its title at the time, as a
  * fallback if the target is later deleted).
+ * When Raindrop.io is connected, the same list also shows matching saved links; picking one inserts a
+ * link card (linkPreview with raindropId) and adds "Notewell: <note title>" to the bookmark's note.
  */
 import { Node, mergeAttributes } from "@tiptap/core";
 import type { JSONContent } from "@tiptap/core";
 import Suggestion, { type SuggestionProps } from "@tiptap/suggestion";
 import { PluginKey } from "@tiptap/pm/state";
+import { type Bookmark, collectionNames, noteLinkInRaindrop, raindropConnected, searchBookmarks } from "../lib/raindrop";
 
 export interface LinkTarget {
   id: string;
@@ -22,6 +25,33 @@ export function setNoteLinkSource(fn: () => LinkTarget[]) {
 }
 export function setCurrentNoteForLinks(id: string | null) {
   currentNoteId = id;
+}
+export function currentNoteForLinks(): string | null {
+  return currentNoteId;
+}
+
+/** Puts a saved Raindrop.io link in the note as a link card, and notes the link back in Raindrop.io. */
+function insertBookmark(props: SuggestionProps<LinkTarget>, bm: Bookmark, collection: string | null) {
+  props.editor
+    .chain()
+    .focus()
+    .insertContentAt(props.range, {
+      type: "linkPreview",
+      attrs: {
+        url: bm.link,
+        title: bm.title,
+        description: bm.excerpt || null,
+        image: bm.cover,
+        siteName: bm.domain,
+        favicon: null,
+        status: "ready",
+        raindropId: bm.id,
+        collection,
+      },
+    })
+    .run();
+  const title = currentNoteId ? (source().find((n) => n.id === currentNoteId)?.title ?? "") : "";
+  void noteLinkInRaindrop(bm.id, title);
 }
 const titleOf = (id: string, fallback: string) => {
   const t = source().find((n) => n.id === id);
@@ -117,30 +147,101 @@ export const NoteLink = Node.create({
         },
         render: () => {
           let el: HTMLDivElement | null = null;
-          let items: LinkTarget[] = [];
+          let notes: LinkTarget[] = [];
+          let links: Bookmark[] = [];
+          let names = new Map<number, string>();
+          let linkState: "off" | "loading" | "ready" | "error" = "off";
+          let linkError = "";
+          let linkQuery: string | null = null;
+          let timer: ReturnType<typeof setTimeout> | undefined;
+          let seq = 0;
           let active = 0;
           let props: SuggestionProps<LinkTarget> | null = null;
-          const draw = () => {
-            if (!el || !props) return;
-            el.innerHTML = "";
+          type Row = { kind: "note"; note: LinkTarget } | { kind: "link"; link: Bookmark };
+          const rows = (): Row[] => [
+            ...notes.map((note) => ({ kind: "note" as const, note })),
+            ...links.map((link) => ({ kind: "link" as const, link })),
+          ];
+          const choose = (row: Row) => {
+            if (!props) return;
+            if (row.kind === "note") props.command(row.note);
+            else insertBookmark(props, row.link, names.get(row.link.collectionId) ?? null);
+          };
+          /** Saved links are searched in Raindrop.io (debounced; only the newest answer is shown). */
+          const searchLinks = (query: string) => {
+            if (!raindropConnected()) {
+              linkState = "off";
+              return;
+            }
+            if (query === linkQuery) return;
+            linkQuery = query;
+            clearTimeout(timer);
+            linkState = "loading";
+            const mine = ++seq;
+            timer = setTimeout(() => {
+              Promise.all([searchBookmarks(query), collectionNames().catch(() => names)])
+                .then(([found, n]) => {
+                  if (mine !== seq) return;
+                  links = found.slice(0, 6);
+                  names = n;
+                  linkState = "ready";
+                  draw();
+                })
+                .catch((e) => {
+                  if (mine !== seq) return;
+                  links = [];
+                  linkState = "error";
+                  linkError = e instanceof Error ? e.message : "Couldn't reach Raindrop.io";
+                  draw();
+                });
+            }, 250);
+          };
+          const heading = (text: string) => {
             const head = document.createElement("div");
             head.className = "nl-pop-head";
-            head.textContent = items.length ? "Link to note" : "No matching notes";
-            el.appendChild(head);
-            items.forEach((it, i) => {
+            head.textContent = text;
+            el!.appendChild(head);
+          };
+          const draw = () => {
+            if (!el || !props) return;
+            const all = rows();
+            active = Math.min(active, Math.max(0, all.length - 1));
+            el.innerHTML = "";
+            if (notes.length) heading("Link to note");
+            else if (linkState === "off") heading("No matching notes");
+            all.forEach((row, i) => {
+              if (row.kind === "link" && i === notes.length) heading("Saved links · Raindrop.io");
               const b = document.createElement("button");
               b.type = "button";
-              b.className = `nl-pop-item${i === active ? " is-active" : ""}`;
-              b.textContent = it.title.trim() || "Untitled";
+              b.className = `nl-pop-item${i === active ? " is-active" : ""}${row.kind === "link" ? " is-link" : ""}`;
+              if (row.kind === "note") b.textContent = row.note.title.trim() || "Untitled";
+              else {
+                const t = document.createElement("span");
+                t.className = "nl-pop-title";
+                t.textContent = row.link.title;
+                const sub = document.createElement("span");
+                sub.className = "nl-pop-sub";
+                const col = names.get(row.link.collectionId);
+                sub.textContent = col ? `${row.link.domain} · ${col}` : row.link.domain;
+                b.append(t, sub);
+              }
               b.addEventListener("mousedown", (e) => {
                 e.preventDefault();
-                props?.command(it);
+                choose(row);
               });
               el!.appendChild(b);
             });
+            if (linkState !== "off" && !links.length) {
+              heading("Saved links · Raindrop.io");
+              const msg = document.createElement("div");
+              msg.className = "nl-pop-note";
+              msg.textContent =
+                linkState === "loading" ? "Searching…" : linkState === "error" ? linkError : "No matching saved links";
+              el.appendChild(msg);
+            }
             const rect = props.clientRect?.();
             if (rect) {
-              const w = 260;
+              const w = 300;
               el.style.left = `${Math.max(8, Math.min(rect.left, window.innerWidth - w - 8))}px`;
               const below = rect.bottom + 6;
               const h = el.offsetHeight || 200;
@@ -150,17 +251,18 @@ export const NoteLink = Node.create({
           return {
             onStart: (p) => {
               props = p;
-              items = p.items;
+              notes = p.items;
               active = 0;
               el = document.createElement("div");
               el.className = "nl-pop";
               document.body.appendChild(el);
+              searchLinks(p.query.trim());
               draw();
             },
             onUpdate: (p) => {
               props = p;
-              items = p.items;
-              active = Math.min(active, Math.max(0, items.length - 1));
+              notes = p.items;
+              searchLinks(p.query.trim());
               draw();
             },
             onKeyDown: ({ event }) => {
@@ -169,17 +271,20 @@ export const NoteLink = Node.create({
                 el = null;
                 return true;
               }
-              if (!items.length) return false;
-              if (event.key === "ArrowDown") active = (active + 1) % items.length;
-              else if (event.key === "ArrowUp") active = (active - 1 + items.length) % items.length;
+              const all = rows();
+              if (!all.length) return false;
+              if (event.key === "ArrowDown") active = (active + 1) % all.length;
+              else if (event.key === "ArrowUp") active = (active - 1 + all.length) % all.length;
               else if (event.key === "Enter" || event.key === "Tab") {
-                props?.command(items[active]);
+                choose(all[active]);
                 return true;
               } else return false;
               draw();
               return true;
             },
             onExit: () => {
+              clearTimeout(timer);
+              seq++;
               el?.remove();
               el = null;
             },

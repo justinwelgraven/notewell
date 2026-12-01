@@ -48,6 +48,11 @@ User-facing docs, setup and build steps: **README.md**.
   Notebook `stack` is synced through notebooks.json (the notebooks merge signature includes it).
 - Note links: inline node `noteLink` (`src/editor/NoteLink.ts`, `[[` via @tiptap/suggestion); App supplies the note list
   (`setNoteLinkSource`) and handles `notewell:open-note`; backlinks via `linkedNoteIds` (cached per content object).
+- Raindrop.io (`src/lib/raindrop.ts`, `src-tauri/src/raindrop.rs`): personal "test token" pasted in Settings → Saved links,
+  per device (desktop: keychain entry "raindrop", calls made natively; web: localStorage `notewell-raindrop-token`, direct
+  fetch — Raindrop's API allows CORS). The `[[` list shows a "Saved links · Raindrop.io" group (debounced search, newest
+  answer wins); picking one inserts a `linkPreview` with `raindropId` + `collection` (no Microlink fetch) and appends
+  "Notewell: <note title>" to the bookmark's note in Raindrop. Cards show "Also in <other notes>" via `notesWithBookmark`.
 - Spell check English + Dutch: Windows/WebView2 only checks languages in its `spellcheck.dictionaries` pref, so
   `enable_spellcheck_languages` (lib.rs, start of `run()`) adds en-US + nl-NL to
   `%LOCALAPPDATA%\com.notewell.desktop\EBWebView\Default\Preferences` before any webview starts (Rust test included).

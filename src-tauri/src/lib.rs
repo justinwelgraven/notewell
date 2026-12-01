@@ -1,5 +1,6 @@
 mod dropbox;
 mod files;
+mod raindrop;
 mod spell;
 
 use std::{
@@ -433,6 +434,9 @@ pub fn run() {
             open_quick_note,
             finish_close,
             quit,
+            raindrop::raindrop_connected,
+            raindrop::raindrop_set_token,
+            raindrop::raindrop_request,
             dropbox::dropbox_status,
             dropbox::dropbox_connect,
             dropbox::dropbox_disconnect,
