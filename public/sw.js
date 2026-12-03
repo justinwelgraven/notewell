@@ -20,6 +20,7 @@ self.addEventListener("fetch", (event) => {
   const req = event.request;
   const url = new URL(req.url);
   if (req.method !== "GET" || url.origin !== self.location.origin) return;
+  if (url.pathname.endsWith("/player.html")) return; // video relay page: never cached as the app
 
   // Pages: network first (to get updates), cached copy when offline.
   if (req.mode === "navigate") {

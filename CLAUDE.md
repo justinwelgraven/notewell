@@ -94,6 +94,17 @@ User-facing docs, setup and build steps: **README.md**.
   `Note.remindAt` (synced; in merge `sameContent` + threeWay), Reminders view (`View` kind "reminders"), red due count in
   the sidebar, bell on cards, a notice with Open when due (once per reminder per session). Audio clips: node `noteAudio`
   (`editor/NoteAudio.tsx`), stored/synced exactly like pictures (lib/images.ts), max 25 MB each.
+- Drag to reorder (`editor/BlockDrag.ts`): pointer events only (HTML5 drag-and-drop sticks in the desktop apps). Grip
+  (`.block-handle`, fixed, on body) left of the hovered block or innermost list item; touch screens: left of the block with
+  the cursor. List items move among items of the same kind (sub-items go along); dropped between plain blocks they become
+  a new list; a list's last item takes the list with it. Collapsed heading = whole section moves. Alt+Shift+↑/↓ = move one place.
+- Collapsible sections (`editor/FoldSections.ts`): heading attr `collapsed` (saved + synced, `data-collapsed`); section =
+  top-level blocks up to the next heading of same/higher level, hidden by node decorations (`.is-folded`). Chevron widget in
+  the heading's left margin (grip sits further left on headings). Cursor landing inside a folded section opens it
+  (appendTransaction, not on select-all).
+- YouTube in the desktop apps goes through `public/player.html` on the web site (`framedSrc` in lib/playerControl.ts):
+  the Mac app (tauri://localhost) sends no Referer → YouTube "Error 153". The page relays postMessage both ways, so
+  Mark moment / seeking work unchanged. Web app embeds YouTube directly.
 - Safety net: `components/ErrorBoundary.tsx` around the whole app (main.tsx) and around the open note (App.tsx).
 - Web: the side-status-bar check measures the page (forces layout), so it runs only on rotate/fold/resize/reopen, not on
   scroll/typing (viewport.ts `checkSideStatus`).

@@ -1,3 +1,4 @@
+import { framedSrc } from "../lib/playerControl";
 import { Node, mergeAttributes } from "@tiptap/core";
 import { NodeViewWrapper, ReactNodeViewRenderer, type NodeViewProps } from "@tiptap/react";
 import { openExternal } from "../lib/storage";
@@ -48,7 +49,7 @@ function EmbedView({ node, editor, getPos, selected, deleteNode }: NodeViewProps
       <div className="embed-frame" style={isYouTube ? undefined : { height: height ?? 152 }}>
         {isYouTube ? (
           <iframe
-            src={src}
+            src={framedSrc(src)}
             title="YouTube video player"
             allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
             referrerPolicy="strict-origin-when-cross-origin"

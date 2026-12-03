@@ -1,3 +1,4 @@
+import { isTauri } from "./storage";
 /**
  * Talks to an embedded YouTube or Vimeo player (both accept window.postMessage): reads the current
  * playback time ("mark moment") and jumps to a time (clicking a marked moment).
@@ -21,6 +22,20 @@ export function withPlayerApi(src: string): string {
   const u = new URL(src);
   u.searchParams.set("enablejsapi", "1");
   return u.toString();
+}
+
+/** The Notewell web site, which hosts player.html (the video relay used by the desktop apps). */
+const PLAYER_RELAY = "https://justinwelgraven.github.io/notewell/player.html";
+
+/**
+ * Address to put in an iframe for a YouTube/Vimeo embed. The desktop apps load YouTube through
+ * player.html on the web site: YouTube shows "Error 153" when the embedding page has no web address
+ * (the Mac app runs at tauri://localhost). player.html passes the player's messages through, so
+ * connectPlayer works the same. In the browser the embed is used directly.
+ */
+export function framedSrc(src: string): string {
+  if (!isTauri || providerOf(src) !== "youtube") return src;
+  return `${PLAYER_RELAY}#${encodeURIComponent(src)}`;
 }
 
 /** "0:12", "1:02:03" */

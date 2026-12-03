@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { allTags, bookmarksPage, collectionIdByName, collectionNames, deleteTagEverywhere, mergeDuplicates, saveReviewTags, withoutNotewellLines, type Bookmark, type TagCount } from "../lib/raindrop";
 import { addReviewedThisWeek, forgetCachedLinks, reviewedThisWeek, scanAll, updateCachedLink, type ScanResult } from "../lib/reviewScan";
-import { connectPlayer, formatTime, providerOf, timesIn, withPlayerApi } from "../lib/playerControl";
+import { connectPlayer, formatTime, framedSrc, providerOf, timesIn, withPlayerApi } from "../lib/playerControl";
 import type { Editor } from "@tiptap/react";
 import {
   ENERGIES,
@@ -497,7 +497,7 @@ ${noteLine}`.trim() : b.note });
           <section className="review-media">
             {src ? (
               <div className="review-player">
-                <iframe ref={playerRef} key={current.id} src={src} title={current.title} allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowFullScreen />
+                <iframe ref={playerRef} key={current.id} src={framedSrc(src)} title={current.title} referrerPolicy="strict-origin-when-cross-origin" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowFullScreen />
               </div>
             ) : (
               <button className="review-cover" onClick={() => openExternal(current.link)} title="Open the video">

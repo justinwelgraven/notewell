@@ -429,6 +429,27 @@ body.is-resizing iframe { pointer-events: none; }
 .note-body h2 { font-size: 1.3125em; font-weight: 700; line-height: 1.3; margin: 0.9em 0 0.3em; color: var(--text-strong); }
 .note-body h3 { font-size: 1.0625em; font-weight: 700; line-height: 1.35; margin: 0.8em 0 0.2em; color: var(--text-strong); }
 .note-body > :first-child { margin-top: 0; }
+
+/* Collapsible sections (editor/FoldSections.ts): chevron in the margin left of each heading */
+.note-body h1, .note-body h2, .note-body h3 { position: relative; }
+.fold-toggle { position: absolute; left: -26px; top: 50%; transform: translateY(-50%); width: 22px; height: 22px; padding: 0; border: 0; border-radius: 5px; background: none; color: var(--text-3); display: grid; place-items: center; cursor: pointer; opacity: 0; transition: opacity .12s; font-size: 16px; line-height: 1; }
+.fold-toggle svg { transition: transform .15s; }
+.fold-toggle.is-collapsed svg { transform: rotate(-90deg); }
+.note-body h1:hover .fold-toggle, .note-body h2:hover .fold-toggle, .note-body h3:hover .fold-toggle, .fold-toggle.is-collapsed { opacity: 1; }
+.fold-toggle:hover { background: var(--hover, rgba(127,127,127,.12)); color: var(--text); }
+@media (hover: none) { .fold-toggle { opacity: .55; } }
+.note-body .is-folded { display: none !important; }
+.note-body > .is-collapsed::after { content: "…"; margin-left: .35em; color: var(--text-3); font-weight: 400; }
+
+/* Drag to reorder (editor/BlockDrag.ts) */
+.block-handle { position: fixed; left: 0; top: 0; z-index: 60; width: 20px; height: 22px; padding: 0; border: 0; border-radius: 5px; background: none; color: var(--text-3); display: grid; place-items: center; cursor: grab; opacity: 0; pointer-events: none; transition: opacity .12s; touch-action: none; }
+.block-handle.is-shown { opacity: .7; pointer-events: auto; }
+.block-handle:hover { opacity: 1; background: var(--hover, rgba(127,127,127,.12)); color: var(--text); }
+body.is-block-dragging, body.is-block-dragging * { cursor: grabbing !important; user-select: none !important; -webkit-user-select: none !important; }
+body.is-block-dragging .block-handle { opacity: 1; }
+.block-drop-line { position: fixed; left: 0; top: 0; z-index: 61; height: 3px; border-radius: 2px; background: var(--green); pointer-events: none; opacity: 0; }
+.block-drop-line.is-shown { opacity: 1; }
+.note-body .is-drag-source { opacity: .35; }
 .note-body a { color: var(--link); text-decoration: underline; text-underline-offset: 2px; cursor: text; }
 .note-body a:hover { text-decoration-thickness: 2px; }
 .note-body ul, .note-body ol { padding-left: 1.6em; margin: 0.3em 0; }

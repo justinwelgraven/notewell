@@ -15,6 +15,8 @@ import { SearchHighlight } from "./SearchHighlight";
 import { NoteLink } from "./NoteLink";
 import { isMac } from "../lib/keys";
 import { NativeSpell, nativeSpellcheck } from "./NativeSpell";
+import { FoldSections } from "./FoldSections";
+import { BlockDrag } from "./BlockDrag";
 
 /**
  * Attributes of the note text. On Apple devices the text is *not* marked as English (lang=""), so the
@@ -49,4 +51,6 @@ export const editorExtensions = [
   NativeSpell,
   Hashtags,
   EvernoteShortcuts,
+  FoldSections,
+  BlockDrag,
 ];
