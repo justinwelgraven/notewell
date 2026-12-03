@@ -297,15 +297,17 @@ class DragView {
   hideTimer: ReturnType<typeof setTimeout> | undefined;
   scrollRaf = 0;
   scroller: HTMLElement | null = null;
+  /** Pressed on the grab area but not moved yet: a click (cursor to the line) or the start of a drag. */
+  pending: { block: Block; x: number; y: number; pointerId: number; touch: boolean } | null = null;
 
   constructor(public view: EditorView) {
     this.handle = document.createElement("button");
     this.handle.type = "button";
     this.handle.className = "block-handle";
     this.handle.tabIndex = -1;
-    this.handle.title = "Drag to move";
     this.handle.setAttribute("aria-label", "Drag to move");
-    this.handle.innerHTML = GRIP;
+    // The whole margin left of a block is the grab area; the grip icon sits at its right end, by the text.
+    this.handle.innerHTML = `<span class="block-grip">${GRIP}</span>`;
     this.line = document.createElement("div");
     this.line.className = "block-drop-line";
     document.body.append(this.handle, this.line);
@@ -348,13 +350,24 @@ class DragView {
     const fr = first.getBoundingClientRect();
     const lh = parseFloat(getComputedStyle(first).lineHeight) || 24;
     const lineH = Math.min(fr.height || lh, lh);
-    const h = 22;
+    const gripH = 22;
+    const gripW = 20;
     // List items: left of the bullet/checkbox (which sits in the item's own indent).
     // Headings: left of their collapse arrow (FoldSections), which takes the 26px next to the text.
     const bulletRoom = b.isItem ? 22 : el.querySelector(":scope > .fold-toggle") ? 26 : 0;
-    const left = Math.max(2, r.left - bulletRoom - h - 2);
-    const top = fr.top + (lineH - h) / 2;
+    const right = Math.max(gripW + 2, r.left - bulletRoom - 2);
+    // Grab area: from the note column's left edge to just before the text; as tall as the block
+    // (a list item: its own line, so nested items keep their own handles).
+    const sc = this.getScroller();
+    const colLeft = Math.max(0, sc ? sc.getBoundingClientRect().left : r.left - 120);
+    const left = Math.min(colLeft, right - gripW);
+    const top = b.isItem ? fr.top : r.top;
+    const height = Math.max(gripH, b.isItem ? lineH : Math.min(r.height, 400));
     this.handle.style.transform = `translate(${Math.round(left)}px, ${Math.round(top)}px)`;
+    this.handle.style.width = `${Math.round(right - left)}px`;
+    this.handle.style.height = `${Math.round(height)}px`;
+    // The grip icon itself lines up with the first line of text.
+    this.handle.style.setProperty("--grip-top", `${Math.round(fr.top - top + (lineH - gripH) / 2)}px`);
     this.handle.classList.add("is-shown");
   }
 
@@ -366,13 +379,14 @@ class DragView {
   }
 
   onHover = (e: MouseEvent) => {
-    if (isTouch || this.dragging) return;
-    if (e.target === this.handle || this.handle.contains(e.target as Node)) return;
+    if (isTouch || this.dragging || this.pending) return;
     const editRect = this.view.dom.getBoundingClientRect();
-    const inside =
-      e.clientY >= editRect.top && e.clientY <= editRect.bottom && e.clientX >= editRect.left - 60 && e.clientX <= editRect.right + 20;
+    const sc = this.getScroller();
+    const colLeft = sc ? sc.getBoundingClientRect().left : editRect.left - 60;
+    const inside = e.clientY >= editRect.top && e.clientY <= editRect.bottom && e.clientX >= colLeft && e.clientX <= editRect.right + 20;
     if (!inside || !this.view.dom.isConnected) return this.scheduleHide();
-    const b = blockAtCoords(this.view, e.clientX, e.clientY);
+    // In the margin (or over the grab area itself) the block is picked by height alone.
+    const b = blockAtCoords(this.view, Math.max(e.clientX, editRect.left + 2), e.clientY);
     if (!b) return this.scheduleHide();
     clearTimeout(this.hideTimer);
     if (!this.current || this.current.pos !== b.pos || this.current.node !== b.node) this.place(b);
@@ -406,10 +420,50 @@ class DragView {
     if (e.button !== 0 || !this.current) return;
     e.preventDefault();
     e.stopPropagation();
-    const src = this.current;
+    this.handle.setPointerCapture(e.pointerId);
+    this.pending = { block: this.current, x: e.clientX, y: e.clientY, pointerId: e.pointerId, touch: e.pointerType === "touch" };
+    this.handle.addEventListener("pointermove", this.onPendingMove);
+    this.handle.addEventListener("pointerup", this.onPendingUp);
+    this.handle.addEventListener("pointercancel", this.onPendingCancel);
+  };
+
+  clearPending() {
+    this.handle.removeEventListener("pointermove", this.onPendingMove);
+    this.handle.removeEventListener("pointerup", this.onPendingUp);
+    this.handle.removeEventListener("pointercancel", this.onPendingCancel);
+    this.pending = null;
+  }
+
+  onPendingMove = (e: PointerEvent) => {
+    const p = this.pending;
+    if (!p || Math.hypot(e.clientX - p.x, e.clientY - p.y) < 4) return;
+    this.clearPending();
+    this.startDrag(p.block, p.x, p.y, p.pointerId, p.touch);
+    this.onMove(e);
+  };
+
+  /** A click in the margin: put the cursor at the start of that line (as clicking there did before). */
+  onPendingUp = () => {
+    const p = this.pending;
+    this.clearPending();
+    try {
+      this.handle.releasePointerCapture(p?.pointerId ?? 0);
+    } catch {}
+    if (!p) return;
+    const { state } = this.view;
+    if (state.doc.nodeAt(p.block.pos) !== p.block.node) return;
+    try {
+      this.view.dispatch(state.tr.setSelection(TextSelection.near(state.doc.resolve(p.block.pos + 1))));
+    } catch {}
+    this.view.focus();
+  };
+
+  onPendingCancel = () => this.clearPending();
+
+  startDrag(src: Block, startX: number, startY: number, pointerId: number, touch: boolean) {
+    const e = { clientX: startX, clientY: startY, pointerId, pointerType: touch ? "touch" : "mouse" };
     const srcEl = domOf(this.view, src.pos);
     const left = srcEl?.getBoundingClientRect().left ?? e.clientX;
-    this.handle.setPointerCapture(e.pointerId);
     const { parent, sibs } = collectSiblings(this.view, src);
     const srcIdx = sibs.findIndex((x) => x.pos === src.pos);
     const me = sibs[srcIdx];

@@ -1,0 +1,110 @@
+/**
+ * Setting "Move ticked items to the bottom" (Settings → Checklists, prefs.checkedToBottom).
+ * Ticking an item moves it below the list's unticked items (to the top of the ticked ones). The first tick
+ * in a list stamps every item with its place (`homeIndex`, saved with the note); unticking puts an item
+ * back in that order among the unticked items. Once nothing in the list is ticked, the stamps are cleared.
+ * Only a single tick/untick (checkbox click, Ctrl/⌘+Enter) triggers it: nothing else in the note is reordered.
+ */
+import { Extension } from "@tiptap/core";
+import type { Node as PMNode } from "@tiptap/pm/model";
+import { Plugin, PluginKey, TextSelection, type EditorState, type Transaction } from "@tiptap/pm/state";
+import { getPrefs } from "../lib/prefs";
+
+/** The task item whose checkbox the transaction toggled, if that's all it did. */
+function toggledItem(tr: Transaction, before: EditorState, after: EditorState): number | null {
+  if (tr.steps.length !== 1) return null;
+  const json = tr.steps[0].toJSON() as { stepType?: string; pos?: number; from?: number; attr?: string };
+  const pos = json.stepType === "attr" && json.attr === "checked" ? json.pos : json.stepType === "replaceAround" ? json.from : undefined;
+  if (typeof pos !== "number") return null;
+  const a = before.doc.nodeAt(pos);
+  const b = after.doc.nodeAt(pos);
+  if (!a || !b || a.type.name !== "taskItem" || b.type.name !== "taskItem") return null;
+  if (!!a.attrs.checked === !!b.attrs.checked || a.content !== b.content) return null;
+  return pos;
+}
+
+function moveItem(state: EditorState, pos: number): Transaction | null {
+  const $p = state.doc.resolve(pos);
+  const list = $p.parent;
+  const start = $p.start();
+  const index = $p.index();
+  const ticked = !!list.child(index).attrs.checked;
+  const tr = state.tr;
+
+  // The list's own order is remembered the first time an item in it is ticked: every item gets
+  // homeIndex = its place then. Unticking puts an item back in that order.
+  const items: PMNode[] = [];
+  list.forEach((c) => items.push(c));
+  const fresh = items.every((c, i) => i === index || !c.attrs.checked);
+  if (ticked && fresh) items.forEach((c, i) => (items[i] = c.type.create({ ...c.attrs, homeIndex: i }, c.content, c.marks)));
+
+  const item = items[index];
+  const others = items.filter((_c, i) => i !== index);
+  let at: number; // index in `others` to insert before
+  if (ticked) {
+    at = others.map((c) => !c.attrs.checked).lastIndexOf(true) + 1; // right after the last unticked item
+  } else {
+    const home = typeof item.attrs.homeIndex === "number" ? item.attrs.homeIndex : Infinity;
+    const lastUnticked = others.map((c) => !c.attrs.checked).lastIndexOf(true);
+    // Before the first unticked item that came after it originally; else after the unticked ones.
+    const before = others.findIndex((c, i) => i <= lastUnticked && !c.attrs.checked && typeof c.attrs.homeIndex === "number" && c.attrs.homeIndex > home);
+    at = before >= 0 ? before : lastUnticked + 1;
+  }
+  const order = [...others.slice(0, at), item, ...others.slice(at)];
+  // Nothing ticked any more: the remembered order has done its job.
+  const final = order.some((c) => c.attrs.checked)
+    ? order
+    : order.map((c) => (c.attrs.homeIndex == null ? c : c.type.create({ ...c.attrs, homeIndex: null }, c.content, c.marks)));
+  if (final.every((c, i) => c === list.child(i))) return null;
+  tr.replaceWith(start, start + list.content.size, final);
+  // Ticked with the keyboard while typing in it: the cursor goes along with the item.
+  const head = state.selection.head;
+  const old = list.child(index);
+  if (head > pos && head < pos + old.nodeSize) {
+    let newPos = start;
+    for (const c of final) {
+      if (c === item) break;
+      newPos += c.nodeSize;
+    }
+    try {
+      tr.setSelection(TextSelection.near(tr.doc.resolve(newPos + (head - pos))));
+    } catch {}
+  }
+  return tr;
+}
+
+export const CheckedToBottom = Extension.create({
+  name: "checkedToBottom",
+
+  addGlobalAttributes() {
+    return [
+      {
+        types: ["taskItem"],
+        attributes: {
+          homeIndex: {
+            default: null,
+            keepOnSplit: false,
+            parseHTML: (el) => {
+              const v = el.getAttribute("data-home");
+              return v == null ? null : Number(v);
+            },
+            renderHTML: (a) => (typeof a.homeIndex === "number" ? { "data-home": String(a.homeIndex) } : {}),
+          },
+        },
+      },
+    ];
+  },
+
+  addProseMirrorPlugins() {
+    return [
+      new Plugin({
+        key: new PluginKey("checkedToBottom"),
+        appendTransaction: (trs, oldState, newState) => {
+          if (!getPrefs().checkedToBottom || trs.length !== 1 || !trs[0].docChanged) return null;
+          const pos = toggledItem(trs[0], oldState, newState);
+          return pos == null ? null : moveItem(newState, pos);
+        },
+      }),
+    ];
+  },
+});

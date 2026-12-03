@@ -14,7 +14,10 @@ if (!isTauri && import.meta.env.PROD && "serviceWorker" in navigator) {
   navigator.serviceWorker.register("./sw.js").catch(() => {});
 }
 import "./lib/prefs"; // applies light/dark theme
+import { installTooltips } from "./lib/tooltips";
 import "./styles.css";
+
+installTooltips(); // desktop: quick tooltips with shortcuts (the Mac app shows none of its own)
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

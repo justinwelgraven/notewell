@@ -19,6 +19,7 @@ describe("review tags", () => {
     expect(isReviewed({ tags: ["nike", "m/upbeat"] })).toBe(false);
     expect(isReviewed({ tags: ["g/hiphop"] })).toBe(true);
     expect(isReviewed({ tags: ["x/not-useful"] })).toBe(true);
+    expect(isReviewed({ tags: ["x/not-for-review"] })).toBe(true);
   });
 
   it("choice ↔ tags round trip", () => {

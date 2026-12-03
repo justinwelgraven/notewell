@@ -298,6 +298,15 @@ function SettingsPanel({ onQuickNote, sync, backup }: { onQuickNote?: () => void
         <span className="menu-check"><Icon name="more" size={14} /></span> Keyboard shortcuts
       </MenuItem>
       <div className="menu-sep" />
+      <div className="menu-heading">Checklists</div>
+      <MenuItem onSelect={() => setPrefs({ checkedToBottom: !prefs.checkedToBottom })}>
+        <span className="menu-check">{prefs.checkedToBottom && <Icon name="check" size={14} />}</span>
+        <span className="menu-toggle">
+          Move ticked items to the bottom
+          <small>Unticking puts an item back where it was</small>
+        </span>
+      </MenuItem>
+      <div className="menu-sep" />
       <div className="menu-heading">Copying</div>
       <MenuItem onSelect={() => setPrefs({ waCopy: !prefs.waCopy })}>
         <span className="menu-check">{prefs.waCopy && <Icon name="check" size={14} />}</span>

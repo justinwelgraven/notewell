@@ -22,6 +22,7 @@ import { imageFiles } from "../lib/images";
 import { insertImages } from "../editor/NoteImage";
 import { audioFiles, insertAudio } from "../editor/NoteAudio";
 import { setSearchHighlight } from "../editor/SearchHighlight";
+import { kbd } from "../lib/keys";
 import { Icon } from "./Icon";
 import { Dropdown, MenuItem, PromptDialog } from "./Menu";
 
@@ -357,7 +358,7 @@ export default function EditorPane(p: Props) {
               <span>Notes</span>
             </button>
           ) : (
-            <button className="ep-icon-btn" title={p.focusMode ? "Exit focus mode" : "Expand note"} onClick={p.onToggleFocus}>
+            <button className="ep-icon-btn" title={p.focusMode ? "Exit focus mode (F11)" : "Expand note (F11)"} onClick={p.onToggleFocus}>
               <Icon name={p.focusMode ? "collapse" : "expand"} size={16} />
             </button>
           )}
@@ -560,7 +561,7 @@ export default function EditorPane(p: Props) {
 
       {dialog === "link" && editor && (
         <PromptDialog
-          title={currentLink ? "Edit link" : "Add link"}
+          title={`${currentLink ? "Edit link" : "Add link"} (${kbd("Ctrl+K")})`}
           label="URL"
           placeholder="https://example.com"
           initial={currentLink ?? ""}

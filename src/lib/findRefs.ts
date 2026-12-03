@@ -4,7 +4,7 @@
  * Results: best rated first, then newest. Links marked "not useful" are never shown.
  */
 import type { Bookmark } from "./raindrop";
-import { choiceFromTags, NOT_USEFUL_TAG, type Row } from "./reviewTags";
+import { choiceFromTags, isSetAside, type Row } from "./reviewTags";
 
 export interface RefFilter {
   genres: string[];
@@ -38,7 +38,7 @@ export const isEmptyFilter = (f: RefFilter) =>
   !f.genres.length && !f.moods.length && !f.formats.length && !f.subjects.length && !f.energy && !f.minRating && !f.mix && !f.sfx && !f.sync && !f.text.trim();
 
 export function matches(b: Bookmark, f: RefFilter): boolean {
-  if (b.tags.includes(NOT_USEFUL_TAG)) return false;
+  if (isSetAside(b)) return false;
   const c = choiceFromTags(b.tags);
   const rows: Row[] = ["genres", "moods", "formats", "subjects"];
   for (const row of rows) if (f[row].length && !f[row].some((o) => c[row].includes(o))) return false;

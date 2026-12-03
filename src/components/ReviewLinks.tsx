@@ -16,7 +16,8 @@ import {
   normalizeOption,
   rowOptions,
   type Row,
-  NOT_USEFUL_TAG,
+  NOT_FOR_REVIEW_TAG,
+  isSetAside,
   choiceFromTags,
   emptyChoice,
   isReviewed,
@@ -206,7 +207,7 @@ export default function ReviewLinks({ onClose, onToast }: { onClose: () => void;
         if (gen !== generation.current) return; // started over meanwhile
         page.current++;
         const wanted = (b: Bookmark) =>
-          mode === "new" ? !isReviewed(b) && !skipped.has(b.id) : mode === "tagged" ? isReviewed(b) && !b.tags.includes(NOT_USEFUL_TAG) : true;
+          mode === "new" ? !isReviewed(b) && !skipped.has(b.id) : mode === "tagged" ? isReviewed(b) && !isSetAside(b) : true;
         const fresh = items.filter((b) => !seen.current.has(b.id) && wanted(b));
         items.forEach((b) => seen.current.add(b.id));
         found += fresh.length;
@@ -293,7 +294,8 @@ ${noteLine}`.trim() : b.note });
     const hasNote = !!note.trim() || !!withoutNotewellLines(current.note);
     save(tagsFromChoice(choice), note.trim() ? `Review: ${note.trim()}` : undefined, targetCollection(choice.rating, hasNote));
   };
-  const notUseful = () => current && save([NOT_USEFUL_TAG]);
+  /** A save that doesn't need reviewing: tagged x/not-for-review, never shown for review again. */
+  const notForReview = () => current && save([NOT_FOR_REVIEW_TAG]);
   const skip = () => {
     if (!current) return;
     const s = new Set(skipped).add(current.id);
@@ -368,8 +370,8 @@ ${noteLine}`.trim() : b.note });
   };
 
   // ---- Keys ----
-  const keyActions = useRef({ saveAndNext, notUseful, skip, back, setChoice, onClose, markMoment });
-  keyActions.current = { saveAndNext, notUseful, skip, back, setChoice, onClose, markMoment };
+  const keyActions = useRef({ saveAndNext, notForReview, skip, back, setChoice, onClose, markMoment });
+  keyActions.current = { saveAndNext, notForReview, skip, back, setChoice, onClose, markMoment };
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const a = keyActions.current;
@@ -387,7 +389,7 @@ ${noteLine}`.trim() : b.note });
       if (typing || e.ctrlKey || e.metaKey || e.altKey) return;
       const k = e.key.toLowerCase();
       if (k === "s") a.skip();
-      else if (k === "x") a.notUseful();
+      else if (k === "x") a.notForReview();
       else if (e.key === "ArrowLeft") a.back();
       else if (k === "t") a.markMoment();
       else if (/^[1-5]$/.test(k)) a.setChoice((c) => ({ ...c, rating: c.rating === Number(k) ? null : Number(k) }));
@@ -665,8 +667,8 @@ ${noteLine}`.trim() : b.note });
           <Icon name="chevronLeft" size={15} /> Back
         </button>
         <span className="review-spacer" />
-        <button className="btn btn-secondary" onClick={notUseful} disabled={!current} title="Not useful: tagged x/not-useful, won't come back (X)">
-          Not useful <kbd>X</kbd>
+        <button className="btn btn-secondary" onClick={notForReview} disabled={!current} title="Doesn't need reviewing: tagged x/not-for-review, won't come back (X)">
+          Not for review <kbd>X</kbd>
         </button>
         <button className="btn btn-secondary" onClick={skip} disabled={!current} title="Decide later (S)">
           Skip <kbd>S</kbd>

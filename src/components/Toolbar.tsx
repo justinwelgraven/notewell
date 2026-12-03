@@ -95,7 +95,7 @@ export default function Toolbar({ editor, onLink, onInsertUrl, onInsertImage, on
       <Dropdown
         trigger={<><Icon name="plus" size={16} /><span>Insert</span><Icon name="chevronDown" size={12} /></>}
         triggerClassName="tb-insert"
-        title="Insert"
+        title="Insert (or type / in the note)"
       >
         {(close) => (
           <>
@@ -190,7 +190,7 @@ export default function Toolbar({ editor, onLink, onInsertUrl, onInsertImage, on
       <Btn icon="italic" title={`Italic (${kbd("Ctrl+I")})`} active={s.italic} onClick={() => c().toggleItalic().run()} />
       <Btn icon="underline" title={`Underline (${kbd("Ctrl+U")})`} active={s.underline} onClick={() => c().toggleUnderline().run()} />
 
-      <Dropdown trigger={<Icon name="highlight" size={18} />} title="Highlight" triggerClassName={`tb-btn${s.highlight ? " is-active" : ""}`}>
+      <Dropdown trigger={<Icon name="highlight" size={18} />} title={`Highlight (${kbd("Ctrl+Shift+H")})`} triggerClassName={`tb-btn${s.highlight ? " is-active" : ""}`}>
         {(close) => (
           <div className="swatches">
             {HIGHLIGHTS.map((h) => (
@@ -216,9 +216,9 @@ export default function Toolbar({ editor, onLink, onInsertUrl, onInsertImage, on
       </Dropdown>
 
       <span className="tb-sep" />
-      <Btn icon="bulletList" title="Bulleted list" active={s.bullet} onClick={() => c().toggleBulletList().run()} />
-      <Btn icon="orderedList" title="Numbered list" active={s.ordered} onClick={() => c().toggleOrderedList().run()} />
-      <Btn icon="checklist" title="Checklist" active={s.task} onClick={() => c().toggleTaskList().run()} />
+      <Btn icon="bulletList" title={`Bulleted list (${kbd("Ctrl+Shift+B")})`} active={s.bullet} onClick={() => c().toggleBulletList().run()} />
+      <Btn icon="orderedList" title={`Numbered list (${kbd("Ctrl+Shift+O")})`} active={s.ordered} onClick={() => c().toggleOrderedList().run()} />
+      <Btn icon="checklist" title={`Checklist (${kbd("Ctrl+Shift+C")})`} active={s.task} onClick={() => c().toggleTaskList().run()} />
       <span className="tb-sep" />
       <Btn icon="link" title={`Link (${kbd("Ctrl+K")})`} active={s.link} onClick={onLink} />
 
@@ -250,7 +250,7 @@ export default function Toolbar({ editor, onLink, onInsertUrl, onInsertImage, on
               <span className="tb-sep" />
               <Btn
                 icon="outdent"
-                title="Outdent (Shift+Tab)"
+                title={`Outdent (${kbd("Shift+Tab")})`}
                 disabled={!s.canLift}
                 onClick={() => (editor.isActive("taskItem") ? c().liftListItem("taskItem").run() : c().liftListItem("listItem").run())}
               />

@@ -45,16 +45,25 @@ export const READ_COLLECTION = "Read"; // rated 1–4 stars, or has a note
 export const SFX_TAG = "s/sfx"; // saved for the sound design
 export const MIX_TAG = "s/mix"; // saved for the mix
 export const SYNC_TAG = "s/sync"; // saved for the sync
+/** "Not for review": a save that doesn't need reviewing (not a reference, or not a useful one). */
+export const NOT_FOR_REVIEW_TAG = "x/not-for-review";
+/** Older tag with the same meaning (the "Not useful" button, before 2026-12-03); still honoured. */
 export const NOT_USEFUL_TAG = "x/not-useful";
+const SET_ASIDE = [NOT_FOR_REVIEW_TAG, NOT_USEFUL_TAG];
 
 /** Tags that belong to this scheme (replaced when saving); anything else on a link is left alone. */
 export function isSchemeTag(t: string): boolean {
   return /^(g|m|k|t|e|s|x)\//i.test(t) || /^★[1-5]$/.test(t);
 }
 
-/** Already reviewed: has a genre, or was marked "not useful". */
+/** Already reviewed: has a genre, or was marked "not for review". */
 export function isReviewed(b: Pick<Bookmark, "tags">): boolean {
-  return b.tags.some((t) => /^g\//i.test(t) || t.toLowerCase() === NOT_USEFUL_TAG);
+  return b.tags.some((t) => /^g\//i.test(t) || SET_ASIDE.includes(t.toLowerCase()));
+}
+
+/** Marked "not for review": left out of "already tagged" and Find references. */
+export function isSetAside(b: Pick<Bookmark, "tags">): boolean {
+  return b.tags.some((t) => SET_ASIDE.includes(t.toLowerCase()));
 }
 
 /** How an option is shown: "hiphop" → "hip-hop", "food-drink" → "food & drink", "short-film" → "short film". */
