@@ -1,6 +1,6 @@
 /**
- * Reorder blocks by dragging. A grip appears left of the block (or list item) under the pointer — on touch
- * screens, left of the block holding the cursor. Dragging it shows a line where the block will land.
+ * Reorder blocks by dragging. A grip appears left of the block (or list item) under the pointer. Not on
+ * touch screens (phone web app): there the grip is never shown. Dragging it shows a line where the block will land.
  *  - A list item moves between list items (any list of the same kind, any depth, its sub-items go along);
  *    dropped between ordinary blocks it becomes a new list of its own.
  *  - Any other block moves between top-level blocks. A collapsed heading takes its whole section along.
@@ -275,6 +275,7 @@ class DragView {
   }
 
   place(b: Block | null) {
+    if (isTouch) b = null; // no dragging on phones / touch screens (Justin, 2026-12-03)
     this.current = b;
     const el = b && this.view.editable ? domOf(this.view, b.pos) : null;
     if (!b || !el || !el.offsetParent) {

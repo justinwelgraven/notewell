@@ -95,8 +95,8 @@ User-facing docs, setup and build steps: **README.md**.
   the sidebar, bell on cards, a notice with Open when due (once per reminder per session). Audio clips: node `noteAudio`
   (`editor/NoteAudio.tsx`), stored/synced exactly like pictures (lib/images.ts), max 25 MB each.
 - Drag to reorder (`editor/BlockDrag.ts`): pointer events only (HTML5 drag-and-drop sticks in the desktop apps). Grip
-  (`.block-handle`, fixed, on body) left of the hovered block or innermost list item; touch screens: left of the block with
-  the cursor. List items move among items of the same kind (sub-items go along); dropped between plain blocks they become
+  (`.block-handle`, fixed, on body) left of the hovered block or innermost list item. **Off on touch screens** (phone web
+  app; Justin found it too fiddly, 2026-12-03) — `place()` never shows the grip when `(hover: none)`; Alt+Shift+↑/↓ still works. List items move among items of the same kind (sub-items go along); dropped between plain blocks they become
   a new list; a list's last item takes the list with it. Collapsed heading = whole section moves. Alt+Shift+↑/↓ = move one place.
   Drop place: all landing gaps are measured once at drag start (`collectGaps`, again on any scroll / viewport resize) and the
   nearest by height wins (`pickGap`); ties at a list's edge are decided by indent vs. the item's own left edge (pointer minus
