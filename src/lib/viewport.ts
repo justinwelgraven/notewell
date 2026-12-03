@@ -6,6 +6,9 @@
  * The visible-area height can be stale after rotating or folding, so it's only used while a text
  * field actually has focus; otherwise the best full-height reading is used. Re-checked every second.
  * Results go to --app-height / --app-top (used by .app in styles.css) and html.keyboard-open.
+ * While the keyboard slides in, iOS reports the size several times: a new size is applied once the
+ * readings settle (120 ms quiet, 450 ms at most), in one step, and the line being typed on is kept
+ * where it was on screen (or where it was tapped) — following every report made the app jump around.
  *
  * iPhone Duo, Home Screen app: after rotating, iOS shrank the app's window by 82pt (the status-bar
  * inset subtracted a second time) and clips anything drawn below it — not fixable from the page.
@@ -87,11 +90,11 @@ function fullHeight(): number {
   return r.portrait ? Math.max(...values) : Math.min(...values);
 }
 
-/** Scrolls the note so the text cursor is visible (with a little room around it). */
-function keepCaretVisible() {
+/** The text cursor's box on screen and the box that scrolls it, or null when not typing in a note. */
+function caretAndScroller(): { rect: DOMRect; scroller: HTMLElement } | null {
   const el = document.activeElement as HTMLElement | null;
   const sel = window.getSelection();
-  if (!el?.isContentEditable || !sel?.rangeCount) return;
+  if (!el?.isContentEditable || !sel?.rangeCount) return null;
   const range = sel.getRangeAt(0);
   let rect: DOMRect | undefined = range.getClientRects()[0];
   if (!rect || (!rect.height && !rect.top)) {
@@ -100,16 +103,39 @@ function keepCaretVisible() {
     const host = (node.nodeType === Node.ELEMENT_NODE ? node : node.parentElement) as Element | null;
     rect = host?.getBoundingClientRect();
   }
-  if (!rect) return;
+  if (!rect) return null;
   let scroller: HTMLElement | null = el;
   while (scroller && !(scroller.scrollHeight > scroller.clientHeight && /auto|scroll/.test(getComputedStyle(scroller).overflowY))) {
     scroller = scroller.parentElement;
   }
-  if (!scroller) return;
+  return scroller ? { rect, scroller } : null;
+}
+
+/** Where the cursor is on the screen (not the page: iOS slides the page up under the keyboard). */
+function caretScreenY(): number | null {
+  const c = caretAndScroller();
+  if (!c) return null;
+  return c.rect.top - (window.visualViewport?.offsetTop ?? 0);
+}
+
+/**
+ * After the layout changed (keyboard opened, bars swapped): scroll the note so the cursor is back at
+ * `screenY` — where it was, or where you tapped — as long as that's inside the visible part of the
+ * note; otherwise just inside it. Without `screenY`, only scrolls when the cursor is out of view.
+ */
+function placeCaret(screenY: number | null) {
+  const c = caretAndScroller();
+  if (!c) return;
+  const { rect, scroller } = c;
+  const off = window.visualViewport?.offsetTop ?? 0;
   const box = scroller.getBoundingClientRect();
   const room = 32;
-  if (rect.bottom > box.bottom - room) scroller.scrollTop += rect.bottom - box.bottom + room;
-  else if (rect.top < box.top + room) scroller.scrollTop -= box.top + room - rect.top;
+  const minY = box.top - off + room;
+  const maxY = Math.max(minY, box.bottom - off - room - rect.height);
+  const nowY = rect.top - off;
+  const wantY = Math.min(Math.max(screenY ?? nowY, minY), maxY);
+  const delta = nowY - wantY;
+  if (Math.abs(delta) > 1) scroller.scrollTop += delta;
 }
 
 /**
@@ -127,32 +153,84 @@ export function trackVisibleViewport() {
   const vv = window.visualViewport;
   root.classList.add("vv-tracked");
 
-  let frame = 0;
-  const update = () => {
-    cancelAnimationFrame(frame);
-    frame = requestAnimationFrame(() => {
-      const typing = isTyping();
-      const full = fullHeight();
-      const visible = vv ? vv.height : full;
-      // Keyboard open = typing in a field AND the visible area is clearly shorter than the window.
-      // (Never trust a visible height below 30% of the window: that's a stale value, not a keyboard.)
-      const keyboard = !!vv && typing && full - visible > 120 && visible > full * 0.3;
-      const height = keyboard ? visible : full;
-      const top = keyboard ? vv!.offsetTop : 0;
-      // Always compare with what's actually set, so any wrong state gets corrected.
-      const h = `${Math.round(height)}px`;
-      const t = `${Math.round(top)}px`;
-      const changed = root.style.getPropertyValue("--app-height") !== h;
-      if (changed) root.style.setProperty("--app-height", h);
-      // The note area just got shorter (keyboard opened / resized): bring the cursor back into view,
-      // otherwise it sits hidden under the keyboard until you type.
-      if (keyboard && changed) requestAnimationFrame(keepCaretVisible);
-      if (root.style.getPropertyValue("--app-top") !== t) root.style.setProperty("--app-top", t);
-      if (root.classList.contains("keyboard-open") !== keyboard) root.classList.toggle("keyboard-open", keyboard);
-      // Never let the page itself stay scrolled: everything scrolls inside the app.
-      if (!keyboard && (window.scrollY || window.scrollX)) window.scrollTo(0, 0);
-    });
+  // What's applied now, and a reading waiting to settle. iOS reports the visible area several times
+  // while the keyboard slides in; following every report made the app resize and jump in steps. So a
+  // change is applied once the readings stop changing (or after 450 ms at most), in one go.
+  type Reading = { keyboard: boolean; height: number; top: number };
+  let applied: Reading | null = null;
+  let pending: (Reading & { since: number; first: number }) | null = null;
+  let timer = 0;
+  // Where the cursor was on screen when you tapped into the note.
+  let anchorY: number | null = null;
+
+  const read = (): Reading => {
+    const typing = isTyping();
+    const full = fullHeight();
+    const visible = vv ? vv.height : full;
+    // Keyboard open = typing in a field AND the visible area is clearly shorter than the window.
+    // (Never trust a visible height below 30% of the window: that's a stale value, not a keyboard.)
+    const keyboard = !!vv && typing && full - visible > 120 && visible > full * 0.3;
+    return { keyboard, height: Math.round(keyboard ? visible : full), top: Math.round(keyboard ? vv!.offsetTop : 0) };
   };
+
+  const apply = (r: Reading) => {
+    const before = applied;
+    const layoutChanges = !before || before.keyboard !== r.keyboard || before.height !== r.height;
+    // Keep the line you're typing on where it is on screen (or where you tapped).
+    const anchor = layoutChanges && r.keyboard ? (anchorY ?? caretScreenY()) : null;
+    applied = r;
+    const h = `${r.height}px`;
+    const t = `${r.top}px`;
+    if (root.style.getPropertyValue("--app-height") !== h) root.style.setProperty("--app-height", h);
+    if (root.style.getPropertyValue("--app-top") !== t) root.style.setProperty("--app-top", t);
+    if (root.classList.contains("keyboard-open") !== r.keyboard) root.classList.toggle("keyboard-open", r.keyboard);
+    // Never let the page itself stay scrolled: everything scrolls inside the app.
+    if (!r.keyboard && (window.scrollY || window.scrollX)) window.scrollTo(0, 0);
+    // After the browser has laid out the new sizes: cursor back where it was (or into view).
+    if (layoutChanges && r.keyboard) requestAnimationFrame(() => requestAnimationFrame(() => placeCaret(anchor)));
+    if (layoutChanges && r.keyboard) anchorY = null;
+    if (!r.keyboard) anchorY = null;
+  };
+
+  const update = () => {
+    const r = read();
+    const now = performance.now();
+    const same = (a: Reading | null) => !!a && a.keyboard === r.keyboard && a.height === r.height && a.top === r.top;
+    if (same(applied)) {
+      pending = null;
+      clearTimeout(timer);
+      return;
+    }
+    // Apply at once: the first reading; the keyboard going away (no empty band while it slides down);
+    // or only the page offset moving while typing (iOS nudging the page).
+    if (!applied || (applied.keyboard && !r.keyboard) || (applied.keyboard && r.keyboard && applied.height === r.height)) {
+      pending = null;
+      apply(r);
+      return;
+    }
+    if (!pending || !same(pending)) pending = { ...r, since: now, first: pending?.first ?? now };
+    clearTimeout(timer);
+    const quiet = now - pending.since;
+    const waited = now - pending.first;
+    if (quiet >= 120 || waited >= 450) {
+      pending = null;
+      apply(r);
+    } else {
+      timer = window.setTimeout(update, Math.min(120 - quiet, 450 - waited) + 5);
+    }
+  };
+
+  // Tapping into a note: remember where on screen the cursor goes, before the keyboard moves things.
+  document.addEventListener(
+    "touchend",
+    (e) => {
+      const t = e.changedTouches[0];
+      if (!t || applied?.keyboard) return; // already typing: nothing is about to move
+      if (!(e.target as Element | null)?.closest?.("[contenteditable=true]")) return;
+      anchorY = t.clientY - (vv?.offsetTop ?? 0);
+    },
+    { passive: true },
+  );
 
   // Where the status bar sits (iPhone Duo folded upright: on the side). Measuring it makes Safari
   // recalculate the layout, so it's done only when that can change — turning/folding the phone,
