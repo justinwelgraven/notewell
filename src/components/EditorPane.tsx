@@ -236,6 +236,17 @@ export default function EditorPane(p: Props) {
   const pickImages = () => imageInput.current?.click();
   const audioInput = useRef<HTMLInputElement>(null);
   const pickAudio = () => audioInput.current?.click();
+  // "/" menu (editor/SlashMenu.ts) asks for a picture, audio clip or web link card.
+  useEffect(() => {
+    const onInsert = (e: Event) => {
+      const kind = (e as CustomEvent<string>).detail;
+      if (kind === "image") pickImages();
+      else if (kind === "audio") pickAudio();
+      else if (kind === "url") setDialog("url");
+    };
+    window.addEventListener("notewell:insert", onInsert);
+    return () => window.removeEventListener("notewell:insert", onInsert);
+  });
 
   // Fill in the snippet for notes that have never been edited (e.g. the welcome note).
   useEffect(() => {

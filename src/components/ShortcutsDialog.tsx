@@ -10,6 +10,7 @@ const SECTIONS: { title: string; rows: [string, string][] }[] = [
       ["QUICK", "Quick note window (from any app)"],
       ["Ctrl+Shift+N", "New notebook"],
       ["Ctrl+F", "Search notes"],
+      ["Ctrl+O", "Go to a note by title"],
       ["Ctrl+Shift+T", "Add a tag to this note"],
       ["F11", "Focus mode (hide sidebar and list)"],
       ["Ctrl+/", "Show this list"],
@@ -50,11 +51,15 @@ const SECTIONS: { title: string; rows: [string, string][] }[] = [
       ["Ctrl+Shift+Q", "Quote"],
       ["Ctrl+Shift+L", "Code block"],
       ["Ctrl+Shift+-", "Divider"],
+      ["Alt+Shift+↑ / ↓", "Move block or list item up / down"],
+      ["Tab / Shift+Tab", "In a table: next / previous cell"],
     ],
   },
   {
     title: "While typing",
     rows: [
+      ["/", "Menu to insert a header, list, table, picture …"],
+      ["[[", "Link to a note or a saved link"],
       ["#word", "Adds the tag “word” (Ctrl+click it to see all notes with that tag)"],
       ["- or *  then space", "Bulleted list"],
       ["1.  then space", "Numbered list"],

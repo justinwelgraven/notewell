@@ -45,6 +45,16 @@ function block(node: PMNode, wa: boolean): string[] {
     }
     case "horizontalRule":
       return ["———"];
+    case "table": {
+      // One line per row, cells separated by " | ".
+      const out: string[] = [];
+      node.forEach((row) => {
+        const cells: string[] = [];
+        row.forEach((cell) => cells.push(blocks(cell.content, wa).join(" ").trim()));
+        out.push(cells.join(" | "));
+      });
+      return out;
+    }
     case "linkPreview":
     case "embed":
       // Just the URL: WhatsApp and most chat apps build their own preview from it.

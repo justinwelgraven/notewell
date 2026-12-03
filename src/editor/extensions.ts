@@ -17,6 +17,8 @@ import { isMac } from "../lib/keys";
 import { NativeSpell, nativeSpellcheck } from "./NativeSpell";
 import { FoldSections } from "./FoldSections";
 import { BlockDrag } from "./BlockDrag";
+import { Tables, TableTools } from "./TableTools";
+import { SlashMenu } from "./SlashMenu";
 
 /**
  * Attributes of the note text. On Apple devices the text is *not* marked as English (lang=""), so the
@@ -53,4 +55,7 @@ export const editorExtensions = [
   EvernoteShortcuts,
   FoldSections,
   BlockDrag,
+  Tables,
+  TableTools,
+  SlashMenu,
 ];

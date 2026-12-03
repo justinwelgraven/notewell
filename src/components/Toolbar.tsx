@@ -1,3 +1,4 @@
+import { insertTable } from "../editor/TableTools";
 import { useEditorState, type Editor } from "@tiptap/react";
 import { isMac, kbd } from "../lib/keys";
 import { Icon } from "./Icon";
@@ -100,6 +101,9 @@ export default function Toolbar({ editor, onLink, onInsertUrl, onInsertImage, on
           <>
             <MenuItem onSelect={() => { close(); c().toggleTaskList().run(); }}>
               <Icon name="checklist" size={16} /> Checklist
+            </MenuItem>
+            <MenuItem onSelect={() => { close(); insertTable(editor); }}>
+              <Icon name="table" size={16} /> Table
             </MenuItem>
             <MenuItem onSelect={() => { close(); onInsertImage(); }}>
               <Icon name="image" size={16} /> Picture

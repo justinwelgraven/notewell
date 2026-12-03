@@ -139,6 +139,15 @@ function block(n: JSONContent, indent = ""): string[] {
       return ["```", inline(n.content), "```", ""];
     case "horizontalRule":
       return ["---", ""];
+    case "table": {
+      const rows = (n.content ?? []).map((row) =>
+        (row.content ?? []).map((cell) => (cell.content ?? []).map((p) => inline(p.content)).join(" ").replace(/\|/g, "\\|")),
+      );
+      if (!rows.length) return [];
+      const cols = Math.max(...rows.map((r) => r.length));
+      const line = (r: string[]) => `| ${Array.from({ length: cols }, (_, i) => r[i] ?? "").join(" | ")} |`;
+      return [line(rows[0]), `|${" --- |".repeat(cols)}`, ...rows.slice(1).map(line), ""];
+    }
     case "linkPreview":
     case "embed":
       return [`[${n.attrs?.title || n.attrs?.url}](${n.attrs?.url})`, ""];

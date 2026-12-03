@@ -24,6 +24,7 @@ import {
 } from "./sync/dropbox";
 import { dedupeStarterNotebooks, removeNotes } from "./sync/merge";
 import ShortcutsDialog from "./components/ShortcutsDialog";
+import QuickSwitcher from "./components/QuickSwitcher";
 import DropboxCodeDialog from "./components/DropboxCodeDialog";
 import NoteActions from "./components/NoteActions";
 import Rail from "./components/Rail";
@@ -94,6 +95,7 @@ export default function App() {
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [showShortcuts, setShowShortcuts] = useState(false);
+  const [showSwitcher, setShowSwitcher] = useState(false);
   // Screen sizes:
   //  - narrow (< 600 px): phone, or iPhone Duo folded — one screen at a time
   //  - medium (600–1099 px): iPhone Duo unfolded, iPad portrait, narrow window — list + note side by side,
@@ -614,6 +616,9 @@ export default function App() {
         e.preventDefault();
         setFocusMode(false);
         setTimeout(() => searchRef.current?.focus(), 0);
+      } else if (mod && !e.shiftKey && !e.altKey && key === "o") {
+        e.preventDefault();
+        setShowSwitcher((v) => !v);
       } else if (mod && e.shiftKey && key === "t") {
         e.preventDefault();
         window.dispatchEvent(new Event("notewell:focus-tags"));
@@ -1011,6 +1016,15 @@ export default function App() {
         />
       )}
       {showShortcuts && <ShortcutsDialog onClose={() => setShowShortcuts(false)} />}
+      {showSwitcher && data && (
+        <QuickSwitcher
+          notes={data.notes}
+          notebooks={data.notebooks}
+          currentId={selectedId}
+          onOpen={openNote}
+          onClose={() => setShowSwitcher(false)}
+        />
+      )}
       {reminderFor && data.notes.find((n) => n.id === reminderFor) && (
         <ReminderDialog
           title={data.notes.find((n) => n.id === reminderFor)!.title}

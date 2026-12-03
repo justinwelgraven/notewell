@@ -105,6 +105,13 @@ User-facing docs, setup and build steps: **README.md**.
 - YouTube in the desktop apps goes through `public/player.html` on the web site (`framedSrc` in lib/playerControl.ts):
   the Mac app (tauri://localhost) sends no Referer → YouTube "Error 153". The page relays postMessage both ways, so
   Mark moment / seeking work unchanged. Web app embeds YouTube directly.
+- "/" menu (`editor/SlashMenu.ts`, @tiptap/suggestion char "/", only at line start or after a space, not in code
+  blocks): picture/audio/web link go through window event `notewell:insert` → EditorPane; "Link to note" types "[[".
+- Tables (`editor/TableTools.ts`): TableKit, `resizable: false`; floating `.table-bar` (+/− row/column, header, delete)
+  sits in 40px kept free above every table (so it never covers text). Markdown export = pipe table; plain-text copy =
+  "a | b" per row. Insert menu + "/" → 3×3 with header row.
+- Quick switcher (`components/QuickSwitcher.tsx`): Ctrl/⌘+O; words must all appear in the title (accent-insensitive),
+  title-start matches first, then newest; empty = 12 most recently edited.
 - Safety net: `components/ErrorBoundary.tsx` around the whole app (main.tsx) and around the open note (App.tsx).
 - Web: the side-status-bar check measures the page (forces layout), so it runs only on rotate/fold/resize/reopen, not on
   scroll/typing (viewport.ts `checkSideStatus`).
