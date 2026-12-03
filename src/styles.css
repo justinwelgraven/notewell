@@ -886,9 +886,13 @@ html.keyboard-open .app.is-compact .ep-doc { padding-bottom: 24px; }
 html.keyboard-open .app.is-compact .kb-bar {
   display: flex; align-items: center; flex-shrink: 0;
   border-top: 1px solid var(--border); background: var(--surface);
-  padding: 4px 4px 4px 6px;
+  padding: 1px 4px 1px 6px;
 }
 html.keyboard-open .app.is-phone .toolbar { display: none; } /* the bar replaces it while typing */
+/* Phone, typing: the note's top bar (back, notebook, star, ⋯) steps aside so the text gets two more lines;
+   it's back as soon as the keyboard closes (✓ or the ⌄ button). The status bar inset moves to the text. */
+html.keyboard-open .app.is-phone .ep-topbar { display: none; }
+html.keyboard-open .app.is-phone .ep-scroll { padding-top: calc(6px + env(safe-area-inset-top)); }
 .kb-scroll { flex: 1; display: flex; align-items: center; gap: 2px; overflow-x: auto; scrollbar-width: none; }
 .kb-scroll::-webkit-scrollbar { display: none; }
 .kb-btn { flex-shrink: 0; width: 42px; height: 40px; border-radius: 8px; display: grid; place-items: center; color: var(--tb-text); }

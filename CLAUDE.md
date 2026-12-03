@@ -146,6 +146,9 @@ User-facing docs, setup and build steps: **README.md**.
   the note list a clear right column and the note's topbar/toolbar right padding. (A tall header instead = big gap on top: rejected.)
 - Sync merges notes edited on two devices (`src/sync/threeWay.ts`, base = last-synced Dropbox revision); pulls immediately on
   visibility/focus/online. Merge cases were tested in the browser, not yet with two real devices.
+- Phone, keyboard open: the note's top bar (`.ep-topbar`) is hidden so the text gets ~2 more lines (Justin, folded Duo,
+  2026-12-03); the safe-area top inset moves to `.ep-scroll`. The kb-bar has 1px vertical padding. iOS's own ↑ ↓ ✓ bar
+  above the keyboard can't be removed from a web page.
 - iPhone touch targets: 44 pt height in compact layouts (toolbar buttons stay 36 wide so the toolbar keeps to two rows on a phone).
 - GitHub's unauthenticated API is rate-limited (60/h): check releases via `releases/latest/download/latest.json` and the live site
   instead of polling `api.github.com`.
