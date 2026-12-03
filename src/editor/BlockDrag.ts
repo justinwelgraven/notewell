@@ -11,7 +11,7 @@ import { Extension } from "@tiptap/core";
 import { Fragment, type Node as PMNode } from "@tiptap/pm/model";
 import { Plugin, PluginKey, TextSelection, type EditorState, type Transaction } from "@tiptap/pm/state";
 import type { EditorView } from "@tiptap/pm/view";
-import { sectionEnd } from "./FoldSections";
+import { foldedRanges, sectionEnd } from "./FoldSections";
 
 const ITEM_TYPES = new Set(["listItem", "taskItem"]);
 const isTouch = typeof window !== "undefined" && window.matchMedia?.("(hover: none)").matches;
@@ -43,16 +43,6 @@ function blockAtCoords(view: EditorView, x: number, y: number): Block | null {
   const hit = view.posAtCoords({ left: Math.min(Math.max(x, r.left + 2), r.right - 2), top: y });
   if (!hit) return null;
   return blockAtPos(view.state.doc, hit.pos, hit.inside);
-}
-
-/** Top-level ancestor of a block. */
-function topLevel(doc: PMNode, pos: number): Block | null {
-  const $p = doc.resolve(pos);
-  if ($p.depth === 0) {
-    const n = doc.nodeAt(pos);
-    return n ? { pos, node: n, isItem: false } : null;
-  }
-  return { pos: $p.before(1), node: $p.node(1), isItem: false };
 }
 
 function domOf(view: EditorView, pos: number): HTMLElement | null {
@@ -104,43 +94,93 @@ function moveTr(state: EditorState, b: Block, gap: number, wrapIn: string | null
   return tr.scrollIntoView();
 }
 
-interface Drop {
-  gap: number;
+/** A place a dragged block can land: a document position plus where its line is drawn on screen. */
+interface Gap {
+  pos: number;
   wrapIn: string | null;
-  lineY: number;
-  lineLeft: number;
-  lineRight: number;
+  y: number;
+  left: number;
+  right: number;
 }
 
-/** Where a dragged block would land with the pointer at (x, y). */
-function dropTarget(view: EditorView, src: Block, x: number, y: number): Drop | null {
+const LIST_FOR_ITEM: Record<string, string[]> = { listItem: ["bulletList", "orderedList"], taskItem: ["taskList"] };
+
+/**
+ * All landing places for `src`, measured once (and again after scrolling). Picking the nearest one is
+ * steady, unlike asking "which block is under the pointer" on every move, which jumps across margins.
+ */
+function collectGaps(view: EditorView, src: Block): Gap[] {
   const doc = view.state.doc;
   const edit = view.dom.getBoundingClientRect();
-  const over = blockAtCoords(view, x, y);
-  if (!over) return null;
-  const srcType = src.node.type.name;
-  let target: Block | null = null;
-  let wrapIn: string | null = null;
-  if (src.isItem && over.isItem && over.node.type.name === srcType) target = over;
-  else {
-    target = topLevel(doc, over.pos);
-    if (src.isItem) wrapIn = doc.resolve(src.pos).parent.type.name;
-  }
-  if (!target) return null;
-  const el = domOf(view, target.pos);
-  if (!el) return null;
-  const rect = el.getBoundingClientRect();
-  // For a list item, decide by its own first line (its sub-items are list items of their own).
-  const first = target.isItem ? (el.firstElementChild as HTMLElement | null) ?? el : el;
-  const fr = first.getBoundingClientRect();
-  const before = y < fr.top + fr.height / 2;
-  let gap = before ? target.pos : target.pos + target.node.nodeSize;
-  // After a collapsed heading = after its whole (hidden) section.
-  if (!before && target.node.type.name === "heading" && target.node.attrs.collapsed) gap = sectionEnd(doc, target.pos);
   const { from, to } = sourceRange(doc, src);
-  if (gap >= from && gap <= to) return null;
-  const lineY = before ? rect.top - 2 : rect.bottom + 2;
-  return { gap, wrapIn, lineY, lineLeft: target.isItem ? rect.left : edit.left, lineRight: edit.right };
+  const outside = (pos: number) => pos < from || pos > to;
+  const gaps: Gap[] = [];
+  const wrapIn = src.isItem ? doc.resolve(src.pos).parent.type.name : null;
+
+  // Between visible top-level blocks (a folded section counts as part of its heading).
+  const hidden = foldedRanges(doc);
+  const visible: { pos: number; end: number; rect: DOMRect }[] = [];
+  doc.forEach((child, offset) => {
+    if (hidden.some((r) => offset >= r.from && offset < r.to)) return;
+    const el = domOf(view, offset);
+    if (!el) return;
+    const end = child.type.name === "heading" && child.attrs.collapsed ? sectionEnd(doc, offset) : offset + child.nodeSize;
+    visible.push({ pos: offset, end, rect: el.getBoundingClientRect() });
+  });
+  visible.forEach((v, i) => {
+    const prev = visible[i - 1];
+    const y = prev ? (prev.rect.bottom + v.rect.top) / 2 : v.rect.top - 3;
+    if (outside(v.pos)) gaps.push({ pos: v.pos, wrapIn, y, left: edit.left, right: edit.right });
+  });
+  const last = visible[visible.length - 1];
+  if (last && outside(last.end)) gaps.push({ pos: last.end, wrapIn, y: last.rect.bottom + 3, left: edit.left, right: edit.right });
+
+  // List items: between items of lists of the same kind, at every depth.
+  if (src.isItem) {
+    const lists = LIST_FOR_ITEM[src.node.type.name] ?? [];
+    doc.descendants((node, pos) => {
+      if (!lists.includes(node.type.name)) return true;
+      if (pos >= from && pos < to) return false; // inside the dragged item
+      const items: { pos: number; end: number; rect: DOMRect }[] = [];
+      node.forEach((li, off) => {
+        const p = pos + 1 + off;
+        const el = domOf(view, p);
+        if (el && el.offsetParent) items.push({ pos: p, end: p + li.nodeSize, rect: el.getBoundingClientRect() });
+      });
+      items.forEach((it, i) => {
+        const prev = items[i - 1];
+        const y = prev ? (prev.rect.bottom + it.rect.top) / 2 : it.rect.top - 2;
+        if (outside(it.pos)) gaps.push({ pos: it.pos, wrapIn: null, y, left: it.rect.left, right: edit.right });
+      });
+      const end = items[items.length - 1];
+      if (end && outside(end.end)) gaps.push({ pos: end.end, wrapIn: null, y: end.rect.bottom + 2, left: end.rect.left, right: edit.right });
+      return true;
+    });
+  }
+  return gaps;
+}
+
+/**
+ * The nearest landing place to the pointer. Height decides; when several places sit at (almost) the
+ * same height — the end of a nested list, or just before/after a list — the sideways position picks
+ * the indent level. `x` is where the dragged item's own left edge is now (pointer minus the grab offset).
+ * `current` is kept unless another place is clearly better, so the line doesn't flicker.
+ */
+function pickGap(gaps: Gap[], x: number, y: number, current: Gap | null): Gap | null {
+  if (!gaps.length) return null;
+  const minDy = Math.min(...gaps.map((g) => Math.abs(g.y - y)));
+  const near = gaps.filter((g) => Math.abs(g.y - y) <= minDy + 10);
+  const best = near.reduce((a, b) => (Math.abs(b.left - x) < Math.abs(a.left - x) ? b : a));
+  if (current) {
+    const cur = gaps.find((g) => g.pos === current.pos && g.wrapIn === current.wrapIn);
+    if (cur && cur !== best) {
+      const dyCur = Math.abs(cur.y - y);
+      const dyBest = Math.abs(best.y - y);
+      // Stay unless the new place is at least 8px closer, or clearly better on the indent.
+      if (dyCur - dyBest < 8 && !(Math.abs(best.y - cur.y) < 4 && Math.abs(cur.left - x) - Math.abs(best.left - x) > 16)) return cur;
+    }
+  }
+  return best;
 }
 
 /** Alt+Shift+↑/↓: swap the current block / list item with its neighbour. */
@@ -179,8 +219,18 @@ class DragView {
   handle: HTMLButtonElement;
   line: HTMLDivElement;
   current: Block | null = null;
-  dragging: { src: Block; drop: Drop | null; srcEl: HTMLElement | null; pointerId: number; lastY: number; lastX: number } | null =
-    null;
+  ghost: HTMLDivElement;
+  dragging: {
+    src: Block;
+    gaps: Gap[];
+    drop: Gap | null;
+    srcEl: HTMLElement | null;
+    pointerId: number;
+    lastY: number;
+    lastX: number;
+    grabDx: number; // pointer x minus the item's left edge when grabbed
+    touch: boolean;
+  } | null = null;
   hideTimer: ReturnType<typeof setTimeout> | undefined;
   scrollRaf = 0;
   scroller: HTMLElement | null = null;
@@ -195,9 +245,16 @@ class DragView {
     this.handle.innerHTML = GRIP;
     this.line = document.createElement("div");
     this.line.className = "block-drop-line";
-    document.body.append(this.handle, this.line);
+    this.ghost = document.createElement("div");
+    this.ghost.className = "block-drag-ghost";
+    document.body.append(this.handle, this.line, this.ghost);
 
     this.handle.addEventListener("pointerdown", this.onDown);
+    // iPhone: touching the grip must not take focus from the note — the keyboard would close and the
+    // whole page would shift under the finger mid-drag.
+    this.handle.addEventListener("touchstart", (e) => e.preventDefault(), { passive: false });
+    this.handle.addEventListener("mousedown", (e) => e.preventDefault());
+    window.visualViewport?.addEventListener("resize", this.onScroll);
     this.handle.addEventListener("mouseenter", () => clearTimeout(this.hideTimer));
     this.handle.addEventListener("mouseleave", () => this.scheduleHide());
     document.addEventListener("mousemove", this.onHover, { passive: true });
@@ -260,7 +317,12 @@ class DragView {
   };
 
   onScroll = () => {
-    if (this.dragging) return;
+    if (this.dragging) {
+      // The page moved under the pointer: measure the landing places again.
+      this.dragging.gaps = collectGaps(this.view, this.dragging.src);
+      this.track();
+      return;
+    }
     if (isTouch) this.update(this.view);
     else this.handle.classList.remove("is-shown");
   };
@@ -285,13 +347,27 @@ class DragView {
     e.stopPropagation();
     const src = this.current;
     const srcEl = domOf(this.view, src.pos);
+    const left = srcEl?.getBoundingClientRect().left ?? e.clientX;
     this.handle.setPointerCapture(e.pointerId);
-    this.dragging = { src, drop: null, srcEl, pointerId: e.pointerId, lastX: e.clientX, lastY: e.clientY };
+    this.dragging = {
+      src,
+      gaps: collectGaps(this.view, src),
+      drop: null,
+      srcEl,
+      pointerId: e.pointerId,
+      lastX: e.clientX,
+      lastY: e.clientY,
+      grabDx: e.clientX - left,
+      touch: e.pointerType === "touch",
+    };
     srcEl?.classList.add("is-drag-source");
     document.body.classList.add("is-block-dragging");
+    const label = src.node.textContent.trim() || (src.node.type.name === "table" ? "Table" : src.node.type.name === "noteImage" ? "Picture" : "Block");
+    this.ghost.textContent = label.length > 48 ? label.slice(0, 46) + "…" : label;
     this.handle.addEventListener("pointermove", this.onMove);
     this.handle.addEventListener("pointerup", this.onUp);
     this.handle.addEventListener("pointercancel", this.onCancel);
+    this.track();
     this.autoScroll();
   };
 
@@ -306,13 +382,20 @@ class DragView {
   track() {
     const d = this.dragging;
     if (!d) return;
-    d.drop = dropTarget(this.view, d.src, d.lastX, d.lastY);
-    if (!d.drop) {
+    // The preview sits beside the pointer; on a phone above the finger so the finger doesn't hide it.
+    const gw = this.ghost.offsetWidth || 120;
+    const gx = Math.max(4, Math.min(d.lastX + (d.touch ? 28 : 14), window.innerWidth - gw - 4));
+    const gy = Math.max(4, d.lastY + (d.touch ? -52 : 12));
+    this.ghost.style.transform = `translate(${Math.round(gx)}px, ${Math.round(gy)}px)`;
+    this.ghost.classList.add("is-shown");
+    const drop = pickGap(d.gaps, d.lastX - d.grabDx, d.lastY, d.drop);
+    d.drop = drop;
+    if (!drop) {
       this.line.classList.remove("is-shown");
       return;
     }
-    this.line.style.transform = `translate(${Math.round(d.drop.lineLeft)}px, ${Math.round(d.drop.lineY - 1)}px)`;
-    this.line.style.width = `${Math.max(40, Math.round(d.drop.lineRight - d.drop.lineLeft))}px`;
+    this.line.style.transform = `translate(${Math.round(drop.left)}px, ${Math.round(drop.y - 1.5)}px)`;
+    this.line.style.width = `${Math.max(40, Math.round(drop.right - drop.left))}px`;
     this.line.classList.add("is-shown");
   }
 
@@ -323,13 +406,21 @@ class DragView {
     const sc = this.getScroller();
     if (sc) {
       const r = sc.getBoundingClientRect();
-      const edge = 48;
+      const vv = window.visualViewport;
+      // On a phone the keyboard covers the bottom: the visible part ends at the visual viewport.
+      const bottom = Math.min(r.bottom, vv ? vv.offsetTop + vv.height : r.bottom);
+      const top = Math.max(r.top, vv ? vv.offsetTop : r.top);
+      const edge = d.touch ? 64 : 48;
       let dy = 0;
-      if (d.lastY < r.top + edge) dy = -Math.ceil((r.top + edge - d.lastY) / 4);
-      else if (d.lastY > r.bottom - edge) dy = Math.ceil((d.lastY - (r.bottom - edge)) / 4);
+      if (d.lastY < top + edge) dy = -Math.ceil((top + edge - d.lastY) / 5);
+      else if (d.lastY > bottom - edge) dy = Math.ceil((d.lastY - (bottom - edge)) / 5);
       if (dy) {
-        sc.scrollTop += dy;
-        this.track();
+        const before = sc.scrollTop;
+        sc.scrollTop += Math.max(-14, Math.min(14, dy));
+        if (sc.scrollTop !== before) {
+          d.gaps = collectGaps(this.view, d.src);
+          this.track();
+        }
       }
     }
     this.scrollRaf = requestAnimationFrame(this.autoScroll);
@@ -347,6 +438,7 @@ class DragView {
     d?.srcEl?.classList.remove("is-drag-source");
     document.body.classList.remove("is-block-dragging");
     this.line.classList.remove("is-shown");
+    this.ghost.classList.remove("is-shown");
     this.dragging = null;
   }
 
@@ -357,7 +449,7 @@ class DragView {
     const { state } = this.view;
     // The document must not have changed under the drag (e.g. a sync): check the source is still there.
     if (state.doc.nodeAt(d.src.pos) !== d.src.node) return;
-    const tr = moveTr(state, d.src, d.drop.gap, d.drop.wrapIn);
+    const tr = moveTr(state, d.src, d.drop.pos, d.drop.wrapIn);
     if (tr) {
       this.view.dispatch(tr);
       this.view.focus();
@@ -373,8 +465,10 @@ class DragView {
     document.removeEventListener("mousemove", this.onHover);
     window.removeEventListener("scroll", this.onScroll, true);
     window.removeEventListener("resize", this.onScroll);
+    window.visualViewport?.removeEventListener("resize", this.onScroll);
     this.handle.remove();
     this.line.remove();
+    this.ghost.remove();
   }
 }
 

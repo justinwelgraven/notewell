@@ -444,10 +444,15 @@ body.is-resizing iframe { pointer-events: none; }
 /* Drag to reorder (editor/BlockDrag.ts) */
 .block-handle { position: fixed; left: 0; top: 0; z-index: 60; width: 20px; height: 22px; padding: 0; border: 0; border-radius: 5px; background: none; color: var(--text-3); display: grid; place-items: center; cursor: grab; opacity: 0; pointer-events: none; transition: opacity .12s; touch-action: none; }
 .block-handle.is-shown { opacity: .7; pointer-events: auto; }
+.block-handle { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+@media (hover: none) { .block-handle { width: 28px; height: 34px; } .block-handle.is-shown { opacity: .55; } }
 .block-handle:hover { opacity: 1; background: var(--hover, rgba(127,127,127,.12)); color: var(--text); }
 body.is-block-dragging, body.is-block-dragging * { cursor: grabbing !important; user-select: none !important; -webkit-user-select: none !important; }
 body.is-block-dragging .block-handle { opacity: 1; }
-.block-drop-line { position: fixed; left: 0; top: 0; z-index: 61; height: 3px; border-radius: 2px; background: var(--green); pointer-events: none; opacity: 0; }
+.block-drop-line { position: fixed; left: 0; top: 0; z-index: 61; height: 3px; border-radius: 2px; background: var(--green); pointer-events: none; opacity: 0; transition: transform 70ms ease-out, width 70ms ease-out; }
+.block-drop-line::before { content: ""; position: absolute; left: -4px; top: -3px; width: 9px; height: 9px; border-radius: 50%; border: 2px solid var(--green); background: var(--surface); box-sizing: border-box; }
+.block-drag-ghost { position: fixed; left: 0; top: 0; z-index: 62; max-width: 280px; padding: 5px 10px; border-radius: 7px; background: var(--surface); color: var(--text); box-shadow: var(--shadow-modal); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; opacity: 0; }
+.block-drag-ghost.is-shown { opacity: .95; }
 .block-drop-line.is-shown { opacity: 1; }
 .note-body .is-drag-source { opacity: .35; }
 .note-body a { color: var(--link); text-decoration: underline; text-underline-offset: 2px; cursor: text; }

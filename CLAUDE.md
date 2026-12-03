@@ -98,6 +98,10 @@ User-facing docs, setup and build steps: **README.md**.
   (`.block-handle`, fixed, on body) left of the hovered block or innermost list item; touch screens: left of the block with
   the cursor. List items move among items of the same kind (sub-items go along); dropped between plain blocks they become
   a new list; a list's last item takes the list with it. Collapsed heading = whole section moves. Alt+Shift+↑/↓ = move one place.
+  Drop place: all landing gaps are measured once at drag start (`collectGaps`, again on any scroll / viewport resize) and the
+  nearest by height wins (`pickGap`); ties at a list's edge are decided by indent vs. the item's own left edge (pointer minus
+  grab offset), with stickiness (8px) so the line doesn't flicker. Was "block under the pointer" per move → jumped (Justin,
+  2026-12-03). Touch: grip 28×34, touchstart preventDefault keeps the iPhone keyboard open (else the page shifts mid-drag).
 - Collapsible sections (`editor/FoldSections.ts`): heading attr `collapsed` (saved + synced, `data-collapsed`); section =
   top-level blocks up to the next heading of same/higher level, hidden by node decorations (`.is-folded`). Chevron widget in
   the heading's left margin (grip sits further left on headings). Cursor landing inside a folded section opens it
