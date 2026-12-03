@@ -101,7 +101,11 @@ User-facing docs, setup and build steps: **README.md**.
   Drop place: all landing gaps are measured once at drag start (`collectGaps`, again on any scroll / viewport resize) and the
   nearest by height wins (`pickGap`); ties at a list's edge are decided by indent vs. the item's own left edge (pointer minus
   grab offset), with stickiness (8px) so the line doesn't flicker. Was "block under the pointer" per move → jumped (Justin,
-  2026-12-03). Touch: grip 28×34, touchstart preventDefault keeps the iPhone keyboard open (else the page shifts mid-drag).
+  2026-12-03). Sortable feel (2026-12-03, "not refined"): the dragged block lifts and follows the pointer; siblings (same
+  list / top level) slide by the block's step; the green line only shows for moves into another list / out of a list.
+  Gaps right before/after the block are `stay` gaps (drop = no change). ALL drag visuals go in a temporary <style> with
+  `:nth-child` selectors (`selectorFor`): ProseMirror undoes style/class changes made directly on its DOM. Positions are
+  measured once at drag start; scrolling is accounted for by the scroll delta, never by re-measuring (transforms would skew it). Touch: grip 28×34, touchstart preventDefault keeps the iPhone keyboard open (else the page shifts mid-drag).
 - Collapsible sections (`editor/FoldSections.ts`): heading attr `collapsed` (saved + synced, `data-collapsed`); section =
   top-level blocks up to the next heading of same/higher level, hidden by node decorations (`.is-folded`). Chevron widget in
   the heading's left margin (grip sits further left on headings). Cursor landing inside a folded section opens it

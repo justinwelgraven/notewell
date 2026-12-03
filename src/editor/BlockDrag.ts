@@ -101,6 +101,10 @@ interface Gap {
   y: number;
   left: number;
   right: number;
+  /** Right before or after the dragged block itself: dropping here leaves it where it is. */
+  stay?: boolean;
+  /** The list this gap is in (its position), or -1 between top-level blocks. */
+  parent: number;
 }
 
 const LIST_FOR_ITEM: Record<string, string[]> = { listItem: ["bulletList", "orderedList"], taskItem: ["taskList"] };
@@ -114,6 +118,7 @@ function collectGaps(view: EditorView, src: Block): Gap[] {
   const edit = view.dom.getBoundingClientRect();
   const { from, to } = sourceRange(doc, src);
   const outside = (pos: number) => pos < from || pos > to;
+  const own = (pos: number) => pos === from || pos === to;
   const gaps: Gap[] = [];
   const wrapIn = src.isItem ? doc.resolve(src.pos).parent.type.name : null;
 
@@ -130,10 +135,12 @@ function collectGaps(view: EditorView, src: Block): Gap[] {
   visible.forEach((v, i) => {
     const prev = visible[i - 1];
     const y = prev ? (prev.rect.bottom + v.rect.top) / 2 : v.rect.top - 3;
-    if (outside(v.pos)) gaps.push({ pos: v.pos, wrapIn, y, left: edit.left, right: edit.right });
+    if (outside(v.pos)) gaps.push({ pos: v.pos, wrapIn, y, left: edit.left, right: edit.right, parent: -1 });
+    else if (own(v.pos)) gaps.push({ pos: v.pos, wrapIn: null, y, left: edit.left, right: edit.right, parent: -1, stay: true });
   });
   const last = visible[visible.length - 1];
-  if (last && outside(last.end)) gaps.push({ pos: last.end, wrapIn, y: last.rect.bottom + 3, left: edit.left, right: edit.right });
+  if (last && outside(last.end)) gaps.push({ pos: last.end, wrapIn, y: last.rect.bottom + 3, left: edit.left, right: edit.right, parent: -1 });
+  else if (last && own(last.end)) gaps.push({ pos: last.end, wrapIn: null, y: last.rect.bottom + 3, left: edit.left, right: edit.right, parent: -1, stay: true });
 
   // List items: between items of lists of the same kind, at every depth.
   if (src.isItem) {
@@ -150,14 +157,62 @@ function collectGaps(view: EditorView, src: Block): Gap[] {
       items.forEach((it, i) => {
         const prev = items[i - 1];
         const y = prev ? (prev.rect.bottom + it.rect.top) / 2 : it.rect.top - 2;
-        if (outside(it.pos)) gaps.push({ pos: it.pos, wrapIn: null, y, left: it.rect.left, right: edit.right });
+        if (outside(it.pos)) gaps.push({ pos: it.pos, wrapIn: null, y, left: it.rect.left, right: edit.right, parent: pos });
+        else if (own(it.pos)) gaps.push({ pos: it.pos, wrapIn: null, y, left: it.rect.left, right: edit.right, parent: pos, stay: true });
       });
       const end = items[items.length - 1];
-      if (end && outside(end.end)) gaps.push({ pos: end.end, wrapIn: null, y: end.rect.bottom + 2, left: end.rect.left, right: edit.right });
+      if (end && outside(end.end)) gaps.push({ pos: end.end, wrapIn: null, y: end.rect.bottom + 2, left: end.rect.left, right: edit.right, parent: pos });
+      else if (end && own(end.end)) gaps.push({ pos: end.end, wrapIn: null, y: end.rect.bottom + 2, left: end.rect.left, right: edit.right, parent: pos, stay: true });
       return true;
     });
   }
   return gaps;
+}
+
+/**
+ * A CSS selector for a block's element, as its position among the editor's elements. The editor undoes any
+ * style or class set directly on its own elements, so the drag animation is written into a separate
+ * stylesheet with these selectors instead (nothing in the note changes until the drop).
+ */
+function selectorFor(view: EditorView, el: HTMLElement): string | null {
+  const parts: string[] = [];
+  let cur: HTMLElement | null = el;
+  while (cur && cur !== view.dom) {
+    const parent: HTMLElement | null = cur.parentElement;
+    if (!parent) return null;
+    parts.unshift(`:nth-child(${Array.prototype.indexOf.call(parent.children, cur) + 1})`);
+    cur = parent;
+  }
+  return cur === view.dom ? `.note-body > ${parts.join(" > ")}` : null;
+}
+
+/** The dragged block's siblings (same list, or the top-level blocks), measured when the drag starts. */
+interface Sib {
+  pos: number;
+  el: HTMLElement;
+  sel: string;
+  top: number;
+  bottom: number;
+}
+function collectSiblings(view: EditorView, src: Block): { parent: number; sibs: Sib[] } {
+  const doc = view.state.doc;
+  const sibs: Sib[] = [];
+  const add = (pos: number) => {
+    const el = domOf(view, pos);
+    if (!el || !el.offsetParent) return; // folded (hidden) blocks don't take part
+    const sel = selectorFor(view, el);
+    if (!sel) return;
+    const r = el.getBoundingClientRect();
+    sibs.push({ pos, el, sel, top: r.top, bottom: r.bottom });
+  };
+  if (src.isItem) {
+    const $b = doc.resolve(src.pos);
+    const start = $b.start();
+    $b.parent.forEach((_c, off) => add(start + off));
+    return { parent: $b.before(), sibs };
+  }
+  doc.forEach((_c, off) => add(off));
+  return { parent: -1, sibs };
 }
 
 /**
@@ -219,7 +274,6 @@ class DragView {
   handle: HTMLButtonElement;
   line: HTMLDivElement;
   current: Block | null = null;
-  ghost: HTMLDivElement;
   dragging: {
     src: Block;
     gaps: Gap[];
@@ -230,6 +284,15 @@ class DragView {
     lastX: number;
     grabDx: number; // pointer x minus the item's left edge when grabbed
     touch: boolean;
+    startY: number;
+    startScroll: number;
+    parent: number;
+    sibs: Sib[];
+    srcIdx: number;
+    step: number; // how far the others move to fill the dragged block's place
+    shifts: Map<string, number>;
+    srcSel: string | null;
+    sheet: HTMLStyleElement;
   } | null = null;
   hideTimer: ReturnType<typeof setTimeout> | undefined;
   scrollRaf = 0;
@@ -245,9 +308,7 @@ class DragView {
     this.handle.innerHTML = GRIP;
     this.line = document.createElement("div");
     this.line.className = "block-drop-line";
-    this.ghost = document.createElement("div");
-    this.ghost.className = "block-drag-ghost";
-    document.body.append(this.handle, this.line, this.ghost);
+    document.body.append(this.handle, this.line);
 
     this.handle.addEventListener("pointerdown", this.onDown);
     // iPhone: touching the grip must not take focus from the note — the keyboard would close and the
@@ -319,8 +380,7 @@ class DragView {
 
   onScroll = () => {
     if (this.dragging) {
-      // The page moved under the pointer: measure the landing places again.
-      this.dragging.gaps = collectGaps(this.view, this.dragging.src);
+      // Landing places were measured at the start; track() allows for how far the note has scrolled.
       this.track();
       return;
     }
@@ -350,6 +410,14 @@ class DragView {
     const srcEl = domOf(this.view, src.pos);
     const left = srcEl?.getBoundingClientRect().left ?? e.clientX;
     this.handle.setPointerCapture(e.pointerId);
+    const { parent, sibs } = collectSiblings(this.view, src);
+    const srcIdx = sibs.findIndex((x) => x.pos === src.pos);
+    const me = sibs[srcIdx];
+    const next = sibs[srcIdx + 1];
+    const prev = sibs[srcIdx - 1];
+    const step = me ? (next ? next.top - me.top : me.bottom - me.top + (prev ? me.top - prev.bottom : 8)) : 0;
+    const sheet = document.createElement("style");
+    document.head.appendChild(sheet);
     this.dragging = {
       src,
       gaps: collectGaps(this.view, src),
@@ -360,11 +428,18 @@ class DragView {
       lastY: e.clientY,
       grabDx: e.clientX - left,
       touch: e.pointerType === "touch",
+      startY: e.clientY,
+      startScroll: this.getScroller()?.scrollTop ?? 0,
+      parent,
+      sibs,
+      srcIdx,
+      step,
+      shifts: new Map(),
+      srcSel: srcEl ? selectorFor(this.view, srcEl) : null,
+      sheet,
     };
-    srcEl?.classList.add("is-drag-source");
     document.body.classList.add("is-block-dragging");
-    const label = src.node.textContent.trim() || (src.node.type.name === "table" ? "Table" : src.node.type.name === "noteImage" ? "Picture" : "Block");
-    this.ghost.textContent = label.length > 48 ? label.slice(0, 46) + "…" : label;
+    this.handle.classList.remove("is-shown");
     this.handle.addEventListener("pointermove", this.onMove);
     this.handle.addEventListener("pointerup", this.onUp);
     this.handle.addEventListener("pointercancel", this.onCancel);
@@ -383,19 +458,42 @@ class DragView {
   track() {
     const d = this.dragging;
     if (!d) return;
-    // The preview sits beside the pointer; on a phone above the finger so the finger doesn't hide it.
-    const gw = this.ghost.offsetWidth || 120;
-    const gx = Math.max(4, Math.min(d.lastX + (d.touch ? 28 : 14), window.innerWidth - gw - 4));
-    const gy = Math.max(4, d.lastY + (d.touch ? -52 : 12));
-    this.ghost.style.transform = `translate(${Math.round(gx)}px, ${Math.round(gy)}px)`;
-    this.ghost.classList.add("is-shown");
-    const drop = pickGap(d.gaps, d.lastX - d.grabDx, d.lastY, d.drop);
+    const scrolled = (this.getScroller()?.scrollTop ?? 0) - d.startScroll;
+    const follow = Math.round(d.lastY - d.startY + scrolled);
+    // Landing places were measured before scrolling: compare in those coordinates.
+    const drop = pickGap(d.gaps, d.lastX - d.grabDx, d.lastY + scrolled, d.drop);
     d.drop = drop;
-    if (!drop) {
+    // Same list (or both top-level): the others slide apart to show where it lands — no line needed.
+    const slide = !!drop && !drop.stay && !drop.wrapIn && drop.parent === d.parent && d.srcIdx >= 0;
+    let target = d.srcIdx;
+    if (slide) {
+      const i = d.sibs.findIndex((x) => x.pos === drop!.pos);
+      target = i >= 0 ? i : d.sibs.length;
+    }
+    let changed = false;
+    d.sibs.forEach((x, k) => {
+      if (k === d.srcIdx) return;
+      const dy = k > d.srcIdx && k < target ? -d.step : k >= target && k < d.srcIdx ? d.step : 0;
+      if ((d.shifts.get(x.sel) ?? 0) !== dy) changed = true;
+      d.shifts.set(x.sel, dy);
+    });
+    // The dragged block follows the pointer exactly (and stays under it while the note scrolls); the
+    // others slide. All in one stylesheet (see selectorFor).
+    let css = "";
+    for (const x of d.sibs) {
+      if (x.sel === d.srcSel) continue;
+      const dy = d.shifts.get(x.sel) ?? 0;
+      css += `${x.sel}{transform:translateY(${dy}px);transition:transform 160ms cubic-bezier(.2,.8,.3,1)}\n`;
+    }
+    if (d.srcSel)
+      css += `${d.srcSel}{transform:translateY(${follow}px);transition:none;position:relative;z-index:5;background:var(--surface);border-radius:4px;box-shadow:0 0 0 8px var(--surface),0 0 0 9px var(--border),0 10px 28px 6px rgba(0,0,0,.18);pointer-events:none}\n`;
+    if (changed || d.sheet.textContent !== css) d.sheet.textContent = css;
+    // Into another list / out of a list / another indent: a line shows the spot.
+    if (!drop || drop.stay || slide) {
       this.line.classList.remove("is-shown");
       return;
     }
-    this.line.style.transform = `translate(${Math.round(drop.left)}px, ${Math.round(drop.y - 1.5)}px)`;
+    this.line.style.transform = `translate(${Math.round(drop.left)}px, ${Math.round(drop.y - scrolled - 1.5)}px)`;
     this.line.style.width = `${Math.max(40, Math.round(drop.right - drop.left))}px`;
     this.line.classList.add("is-shown");
   }
@@ -418,10 +516,7 @@ class DragView {
       if (dy) {
         const before = sc.scrollTop;
         sc.scrollTop += Math.max(-14, Math.min(14, dy));
-        if (sc.scrollTop !== before) {
-          d.gaps = collectGaps(this.view, d.src);
-          this.track();
-        }
+        if (sc.scrollTop !== before) this.track();
       }
     }
     this.scrollRaf = requestAnimationFrame(this.autoScroll);
@@ -436,17 +531,17 @@ class DragView {
     try {
       if (d) this.handle.releasePointerCapture(d.pointerId);
     } catch {}
-    d?.srcEl?.classList.remove("is-drag-source");
+    // Put everything back at once (no animation): the move itself lays the blocks out the same way.
+    d?.sheet.remove();
     document.body.classList.remove("is-block-dragging");
     this.line.classList.remove("is-shown");
-    this.ghost.classList.remove("is-shown");
     this.dragging = null;
   }
 
   onUp = () => {
     const d = this.dragging;
     this.finish();
-    if (!d?.drop) return;
+    if (!d?.drop || d.drop.stay) return;
     const { state } = this.view;
     // The document must not have changed under the drag (e.g. a sync): check the source is still there.
     if (state.doc.nodeAt(d.src.pos) !== d.src.node) return;
@@ -469,7 +564,6 @@ class DragView {
     window.visualViewport?.removeEventListener("resize", this.onScroll);
     this.handle.remove();
     this.line.remove();
-    this.ghost.remove();
   }
 }
 
