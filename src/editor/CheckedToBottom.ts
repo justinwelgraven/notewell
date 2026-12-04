@@ -1,8 +1,9 @@
 /**
  * Setting "Move ticked items to the bottom" (Settings → Checklists, prefs.checkedToBottom).
- * Ticking an item moves it below the list's unticked items (to the top of the ticked ones). The first tick
- * in a list stamps every item with its place (`homeIndex`, saved with the note); unticking puts an item
- * back in that order among the unticked items. Once nothing in the list is ticked, the stamps are cleared.
+ * Ticking an item moves it below the list's unticked items (to the top of the ticked ones). Ticking stamps
+ * every item that has no place yet with one (`homeIndex`, saved with the note; fitted between the places
+ * already known, so older lists work too); unticking puts an item back in that order among the unticked
+ * items. Once nothing in the list is ticked, the stamps are cleared.
  * Only a single tick/untick (checkbox click, Ctrl/⌘+Enter) triggers it: nothing else in the note is reordered.
  */
 import { Extension } from "@tiptap/core";
@@ -31,12 +32,24 @@ function moveItem(state: EditorState, pos: number): Transaction | null {
   const ticked = !!list.child(index).attrs.checked;
   const tr = state.tr;
 
-  // The list's own order is remembered the first time an item in it is ticked: every item gets
-  // homeIndex = its place then. Unticking puts an item back in that order.
+  // The list's order is remembered when items are ticked: each item gets homeIndex = its place.
+  // Unticking puts an item back in that order. Items without a place yet (new items, or lists ticked
+  // before this setting existed) get one fitted between their neighbours' places, so places already
+  // remembered stay as they are.
   const items: PMNode[] = [];
   list.forEach((c) => items.push(c));
-  const fresh = items.every((c, i) => i === index || !c.attrs.checked);
-  if (ticked && fresh) items.forEach((c, i) => (items[i] = c.type.create({ ...c.attrs, homeIndex: i }, c.content, c.marks)));
+  if (ticked && items.some((c) => typeof c.attrs.homeIndex !== "number")) {
+    let last = -1;
+    items.forEach((c, i) => {
+      const h = c.attrs.homeIndex;
+      if (typeof h === "number") {
+        if (!c.attrs.checked || i === index) last = Math.max(last, h);
+        return;
+      }
+      last += 0.001;
+      items[i] = c.type.create({ ...c.attrs, homeIndex: Math.round(last * 1000) / 1000 }, c.content, c.marks);
+    });
+  }
 
   const item = items[index];
   const others = items.filter((_c, i) => i !== index);

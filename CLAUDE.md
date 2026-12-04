@@ -126,8 +126,9 @@ User-facing docs, setup and build steps: **README.md**.
   (Mac app) shows no title tooltips. The toolbar re-renders its buttons on editor updates, so a new element with the same
   data-tip counts as the same button (else the countdown restarted forever).
 - Ticked items to the bottom (`editor/CheckedToBottom.ts`, pref `checkedToBottom`, Settings → Checklists): only on a single
-  tick/untick step. First tick in a list stamps every item with `homeIndex` (its place); unticking reinserts by that order;
-  stamps cleared when nothing is ticked. Keyboard tick keeps the cursor in the item.
+  tick/untick step. Ticking stamps every item without a place with `homeIndex`, fitted between known places (fractions),
+  so lists ticked before the setting existed work too (Justin, 2026-12-04); unticking reinserts by that order;
+  stamps cleared when nothing is ticked. Items ticked before stamping can't know their old place (go after the unticked ones). Keyboard tick keeps the cursor in the item.
 - Drag grab area: the whole margin left of a block (from the note column's edge to the text), grip icon at its right end.
   Press without moving (<4px) = click → cursor to the start of that block (as clicking the margin did before).
 - Safety net: `components/ErrorBoundary.tsx` around the whole app (main.tsx) and around the open note (App.tsx).
