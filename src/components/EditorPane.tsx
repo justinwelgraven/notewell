@@ -360,6 +360,7 @@ export default function EditorPane(p: Props) {
   const notebook = p.notebooks.find((n) => n.id === note.notebookId);
 
   const { showOutline } = usePrefs();
+  const [armedTag, setArmedTag] = useState<string | null>(null);
   const [tagDraft, setTagDraft] = useState("");
   const addTag = (raw: string) => {
     const t = raw.trim().replace(/,$/, "").trim();
@@ -607,10 +608,22 @@ export default function EditorPane(p: Props) {
         <div className="ep-tags">
           <Icon name="tag" size={15} />
           {note.tags.map((t) => (
-            <span key={t} className="tag-chip">
+            <span
+              key={t}
+              className={`tag-chip${armedTag === t ? " is-armed" : ""}`}
+              // Phone: chips are small text; a tap shows its × (tap again to hide).
+              onClick={() => setArmedTag((a) => (a === t ? null : t))}
+            >
               {t}
               {!trashed && (
-                <button title={`Remove tag ${t}`} onClick={() => p.onChange({ tags: note.tags.filter((x) => x !== t) })}>
+                <button
+                  title={`Remove tag ${t}`}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setArmedTag(null);
+                    p.onChange({ tags: note.tags.filter((x) => x !== t) });
+                  }}
+                >
                   <Icon name="x" size={11} />
                 </button>
               )}
