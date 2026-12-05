@@ -25,6 +25,17 @@ export function relativeDate(ts: number): string {
   return d.toLocaleDateString(undefined, { month: "short", day: "numeric", ...(sameYear ? {} : { year: "numeric" }) });
 }
 
+/** Very short "time since" for tight spots: "now", "5m", "10h", "3d", then "Dec 5". */
+export function shortAgo(ts: number): string {
+  const min = Math.floor((Date.now() - ts) / 60000);
+  if (min < 1) return "now";
+  if (min < 60) return `${min}m`;
+  if (min < 24 * 60) return `${Math.floor(min / 60)}h`;
+  if (min < 7 * 24 * 60) return `${Math.floor(min / 1440)}d`;
+  const d = new Date(ts);
+  return d.toLocaleDateString(undefined, { month: "short", day: "numeric", ...(d.getFullYear() === new Date().getFullYear() ? {} : { year: "2-digit" }) });
+}
+
 export function fullDate(ts: number): string {
   return new Date(ts).toLocaleString(undefined, {
     month: "short",

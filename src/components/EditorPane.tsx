@@ -8,7 +8,7 @@ import { editorExtensions, noteBodyAttributes } from "../editor/extensions";
 import { nativeSpellcheck } from "../editor/NativeSpell";
 import { insertUrlBlock } from "../editor/SmartPaste";
 import { isUrl } from "../lib/embeds";
-import { findThumb, fullDate, relativeDate } from "../lib/util";
+import { findThumb, fullDate, relativeDate, shortAgo } from "../lib/util";
 import { openExternal } from "../lib/storage";
 import { sliceToText } from "../editor/clipboardText";
 import { focusBodyStart } from "../editor/focus";
@@ -651,7 +651,10 @@ export default function EditorPane(p: Props) {
           )}
         </div>
         {editor && <WordCount editor={editor} />}
-        <span className="ep-edited" title={fullDate(note.updatedAt)}>Edited {relativeDate(note.updatedAt).toLowerCase()}</span>
+        <span className="ep-edited" title={`Edited ${fullDate(note.updatedAt)}`}>
+          <span className="ep-edited-long">Edited {relativeDate(note.updatedAt).toLowerCase()}</span>
+          <span className="ep-edited-short">{shortAgo(note.updatedAt)}</span>
+        </span>
       </footer>
 
       {dialog === "link" && editor && (

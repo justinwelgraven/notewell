@@ -1350,4 +1350,9 @@ html[data-theme="dark"] .search-hit.is-current { background: #c07a00; box-shadow
 .app.is-compact .tag-chip.is-armed button { display: grid; min-width: 22px; min-height: 20px; width: 22px; height: 20px; }
 .app.is-compact .tag-input { min-width: 64px; font-size: 12px; padding: 0 2px; flex: 1 0 64px; }
 .app.is-compact .ep-words { display: none; }
-.app.is-compact .ep-edited { font-size: 11px; }
+/* Grid, not flex: the scrolling tag line can never run under the edited time (it did on iPhone). */
+.app.is-compact .ep-footer { display: grid; grid-template-columns: minmax(0, 1fr) auto; }
+.app.is-compact .ep-edited { font-size: 11px; opacity: 0.8; }
+.ep-edited-short { display: none; }
+.app.is-compact .ep-edited-long { display: none; }
+.app.is-compact .ep-edited-short { display: inline; }
