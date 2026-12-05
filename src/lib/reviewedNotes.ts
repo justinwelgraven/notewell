@@ -5,12 +5,17 @@
  * The note is found again by the bookmark's id on its player / link card (`raindropId`).
  */
 import type { JSONContent } from "@tiptap/core";
-import type { Note } from "../types";
+import type { Note, Notebook } from "../types";
 import { parseEmbed } from "./embeds";
 import { fetchLinkMeta } from "./metadata";
 import { withoutNotewellLines, type Bookmark } from "./raindrop";
 
 export const REVIEWED = "Reviewed";
+
+/** The "Reviewed" notebook (name compared case-insensitively), if there is one. */
+export function reviewedNotebook(notebooks: Notebook[]): Notebook | undefined {
+  return notebooks.find((x) => x.name.trim().toLowerCase() === REVIEWED.toLowerCase());
+}
 
 /** Tags that are bookkeeping, not content: not copied into the note. */
 const BOOKKEEPING = /^(in-notewell|x\/.*)$/i;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { choiceFromTags, emptyChoice, isReviewed, isSchemeTag, normalizeOption, optionLabel, rowOptions, tagsFromChoice, targetCollection, toggleLimited } from "./reviewTags";
+import { choiceFromTags, emptyChoice, isReviewed, isSchemeTag, normalizeOption, optionLabel, rowOptions, tagsFromChoice, toggleLimited } from "./reviewTags";
 
 describe("review tags", () => {
   it("knows its own tags and leaves others alone", () => {
@@ -46,15 +46,6 @@ describe("review tags", () => {
     expect(tagsFromChoice({ ...emptyChoice(), rating: 5 })).toEqual(["★5"]);
   });
 
-  it("5 stars go to AAA (even with a note); 1–4 stars or a note go to Read; otherwise nowhere", () => {
-    expect(targetCollection(5, false)).toBe("AAA");
-    expect(targetCollection(5, true)).toBe("AAA");
-    expect(targetCollection(4, true)).toBe("Read");
-    expect(targetCollection(3, false)).toBe("Read");
-    expect(targetCollection(1, false)).toBe("Read");
-    expect(targetCollection(null, true)).toBe("Read");
-    expect(targetCollection(null, false)).toBe(null);
-  });
 
   it("your own options: typed names become tags, and existing Raindrop tags show up in their row", () => {
     expect(normalizeOption("  Lo-fi Beats ")).toBe("lo-fi-beats");

@@ -107,7 +107,6 @@ export function applyRemote(
       if (meta.deleted.includes(id)) continue; // deleted here; the delete will be uploaded
       const i = idx(id);
       const local = i >= 0 ? notes[i] : null;
-      const m = meta.notes[id];
 
       if (!local) {
         notes.unshift(remote);

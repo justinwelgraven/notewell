@@ -42,7 +42,7 @@ User-facing docs, setup and build steps: **README.md**.
 - Sync downloads/uploads 6 at a time (`pool` in engine.ts). Version history = Dropbox `files/list_revisions` + download `rev:<rev>`.
 - Web link previews: Microlink API (desktop fetches pages natively). No preview (limit / blocked / offline) → simple card from
   the URL (`basicMeta`, status "basic"), retried for a full preview once per session.
-- Tests: `npm test` (Vitest) — `src/sync/merge.test.ts` (sync + three-way merge), `src/lib/organize.test.ts` (tags, stacks).
+- Tests: `npm test` (Vitest) — `lib/findRefs.test.ts`, `lib/organize.test.ts`, `lib/reviewScan.test.ts`, `lib/reviewTags.test.ts`, `lib/reviewedNotes.test.ts`, `sync/merge.test.ts`.
   Both GitHub workflows run them before releasing/publishing.
 - Tags/stacks: `src/lib/organize.ts`. Renaming/deleting a tag also rewrites `#tag` in note text (else Hashtags re-adds it).
   Notebook `stack` is synced through notebooks.json (the notebooks merge signature includes it).
@@ -74,8 +74,8 @@ User-facing docs, setup and build steps: **README.md**.
   through Raindrop links without a `g/` tag (newest first, 50 per page), YouTube/Vimeo inline, others cover + Open. Fixed tag list
   in `src/lib/reviewTags.ts` (`g/` genre ≤2, `m/` mood ≤2, `k/` format ≤2, `t/` subject ≤2 (Kind was split 2026-12-01; old `k/<subject>` tags are read as subjects and re-saved as `t/`), `e/` energy, rating `★1`–`★5`, `s/sfx`, `s/mix`, `s/sync`, `x/not-for-review`
   (button "Not for review", X — one button since 2026-12-03; the older `x/not-useful` still counts as set aside)); saving replaces
-  only scheme tags and keeps the link's other tags. On save the link moves (same PUT, `collection.$id`): 5 stars → collection "AAA",
-  else rated 1–4 stars or has a note (typed or already in Raindrop) → "Read" (`targetCollection`; collections found by exact name, re-checked once). Skips are per device (localStorage `notewell-review-skipped`).
+  only scheme tags and keeps the link's other tags. On save the link moves (same PUT, `collection.$id`) to collection "Reviewed"
+  (see "Reviewed links live in Notewell" below; the old AAA/Read split was removed 2026-12-05). Skips are per device (localStorage `notewell-review-skipped`).
   Rows (Genre/Mood/Format/Subject) are shown A–Z (energy stays low/mid/high) = built-in options + the user's own: any Raindrop tag with that prefix (`GET tags`) and "+" (inline
   field; Enter adds, stops propagation so it doesn't Save & next). Own options exist only as Raindrop tags — no other storage.
   Own options have a × → confirm → `DELETE tags {tags:[…]}` (no collection id = all) removes the tag from all links (raindrop_request supports DELETE).
@@ -109,14 +109,14 @@ User-facing docs, setup and build steps: **README.md**.
   (`.block-handle`, fixed, on body) left of the hovered block or innermost list item. **Off on touch screens** (phone web
   app; Justin found it too fiddly, 2026-12-03) — `place()` never shows the grip when `(hover: none)`; Alt+Shift+↑/↓ still works. List items move among items of the same kind (sub-items go along); dropped between plain blocks they become
   a new list; a list's last item takes the list with it. Collapsed heading = whole section moves. Alt+Shift+↑/↓ = move one place.
-  Drop place: all landing gaps are measured once at drag start (`collectGaps`, again on any scroll / viewport resize) and the
-  nearest by height wins (`pickGap`); ties at a list's edge are decided by indent vs. the item's own left edge (pointer minus
+  Drop place: all landing gaps are measured once at drag start (`collectGaps`) and the nearest by height wins (`pickGap`); ties at a list's edge are decided by indent vs. the item's own left edge (pointer minus
   grab offset), with stickiness (8px) so the line doesn't flicker. Was "block under the pointer" per move → jumped (Justin,
   2026-12-03). Sortable feel (2026-12-03, "not refined"): the dragged block lifts and follows the pointer; siblings (same
   list / top level) slide by the block's step; the green line only shows for moves into another list / out of a list.
   Gaps right before/after the block are `stay` gaps (drop = no change). ALL drag visuals go in a temporary <style> with
   `:nth-child` selectors (`selectorFor`): ProseMirror undoes style/class changes made directly on its DOM. Positions are
-  measured once at drag start; scrolling is accounted for by the scroll delta, never by re-measuring (transforms would skew it). Touch: grip 28×34, touchstart preventDefault keeps the iPhone keyboard open (else the page shifts mid-drag).
+  measured once at drag start; scrolling is accounted for by the scroll delta, never by re-measuring (transforms would skew it).
+  (Touch code — 28×34 grip, touchstart preventDefault to keep the iPhone keyboard open — is still there but unused while touch is off.)
 - Collapsible sections (`editor/FoldSections.ts`): heading attr `collapsed` (saved + synced, `data-collapsed`); section =
   top-level blocks up to the next heading of same/higher level, hidden by node decorations (`.is-folded`). Chevron widget in
   the heading's left margin (grip sits further left on headings). Cursor landing inside a folded section opens it
@@ -153,8 +153,11 @@ User-facing docs, setup and build steps: **README.md**.
   [web only] in the commit message skips the desktop release. Signing key: `notewell.key` in the project folder (Dropbox) or `~/.tauri/` (loaded by `scripts/tauri.mjs`; `*.key` is git-ignored — never commit it; GitHub secret `TAURI_SIGNING_PRIVATE_KEY`).
 - Updater endpoint in `src-tauri/tauri.conf.json` → `plugins.updater.endpoints` (GitHub user/repo).
 
-## Current state (2026-11-26)
-- Latest desktop release **v0.1.10** (Windows + Mac, auto-update). Latest web build **2026-11-26 14:05 UTC** (Settings → bottom shows the build).
+## Current state (2026-12-05)
+- Latest desktop release **v0.1.71** (Windows + Mac, auto-update), web app published with every push (Settings → bottom shows
+  the build). Check the newest with `releases/latest/download/latest.json`, not memory.
+- Mac builds sometimes wait for a GitHub macOS runner and get cancelled after 15 min with no steps run: re-run only the failed
+  job (`gh api -X POST repos/justinwelgraven/notewell/actions/runs/<id>/rerun-failed-jobs`); Windows is already published.
 - Justin uses: Windows PC (desktop app), MacBook, **iPhone Duo** (foldable; web version as Home Screen app — decided to stay on web, no native iOS app).
 - Desktop: one-row toolbar (font choice removed; text size / align / indent in ⋯ More), "Text size & margins" panel, right-click note menu.
 - Web/iPhone: phone + unfolded layouts, keyboard formatting bar, edge-swipe, pull-to-sync, long-press menu, icon rail, sync line,

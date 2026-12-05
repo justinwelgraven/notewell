@@ -50,7 +50,6 @@ function insertBookmark(props: SuggestionProps<LinkTarget>, bm: Bookmark, collec
       },
     })
     .run();
-  const title = currentNoteId ? (source().find((n) => n.id === currentNoteId)?.title ?? "") : "";
   void markInNotewell(bm.id);
 }
 const titleOf = (id: string, fallback: string) => {

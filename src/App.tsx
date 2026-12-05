@@ -43,7 +43,7 @@ import { collectionNames, markInNotewell, type Bookmark } from "./lib/raindrop";
 import ErrorBoundary from "./components/ErrorBoundary";
 import { linkedNoteIds, setCurrentNoteForLinks, setNoteLinkSource } from "./editor/NoteLink";
 import { setRaindropNotesSource } from "./lib/raindrop";
-import { fetchLinkThumb, findReviewNote, REVIEWED, reviewContent, reviewedAsLinks, reviewNoteTags, withCardImage } from "./lib/reviewedNotes";
+import { fetchLinkThumb, findReviewNote, REVIEWED, reviewContent, reviewedAsLinks, reviewedNotebook, reviewNoteTags, withCardImage } from "./lib/reviewedNotes";
 import { parseEmbed } from "./lib/embeds";
 import { isSchemeTag } from "./lib/reviewTags";
 import { deleteTag, removeStack, renameStack, renameTag, setNotebookStack, stacksOf } from "./lib/organize";
@@ -147,14 +147,14 @@ export default function App() {
   const saveReviewNotes = (items: { b: Bookmark; schemeTags: string[]; description: string; rating: number | null }[]) => {
     // Which links already have a note (from the data as it is now; the update below may run later).
     const cur = dataRef.current;
-    const curNb = cur?.notebooks.find((x) => x.name.trim().toLowerCase() === REVIEWED.toLowerCase());
+    const curNb = cur && reviewedNotebook(cur.notebooks);
     const existing = items.map(({ b }) => (cur && curNb ? findReviewNote(cur.notes, curNb.id, b.id) : undefined));
     const created = existing.filter((n) => !n).length;
     const changed = existing.filter((n): n is Note => !!n).map((n) => n.id);
     setData((d) => {
       if (!d || !items.length) return d;
       let notebooks = d.notebooks;
-      let nb = notebooks.find((x) => x.name.trim().toLowerCase() === REVIEWED.toLowerCase());
+      let nb = reviewedNotebook(notebooks);
       if (!nb) {
         nb = { id: uid(), name: REVIEWED, createdAt: Date.now() };
         notebooks = [...notebooks, nb];
@@ -213,7 +213,7 @@ export default function App() {
         const image = await fetchLinkThumb(b.link);
         if (!image) continue;
         const d = dataRef.current;
-        const nb = d?.notebooks.find((x) => x.name.trim().toLowerCase() === REVIEWED.toLowerCase());
+        const nb = d && reviewedNotebook(d.notebooks);
         const note = d && nb ? findReviewNote(d.notes, nb.id, b.id) : undefined;
         if (!note) continue;
         const content = withCardImage(note.content, image);
@@ -1130,7 +1130,7 @@ export default function App() {
         <FindReferences
           onClose={() => setFindOpen(false)}
           onCreateNote={(title, links) => void createReferencesNote(title, links)}
-          {...reviewedAsLinks(data.notes, data.notebooks.find((x) => x.name.trim().toLowerCase() === REVIEWED.toLowerCase())?.id ?? null)}
+          {...reviewedAsLinks(data.notes, reviewedNotebook(data.notebooks)?.id ?? null)}
           onOpenNote={(id) => {
             setFindOpen(false);
             openNote(id);
@@ -1144,7 +1144,7 @@ export default function App() {
           onReviewed={saveReviewNotes}
           hasReviewNote={(id) => {
             const d = dataRef.current;
-            const nb = d?.notebooks.find((x) => x.name.trim().toLowerCase() === REVIEWED.toLowerCase());
+            const nb = d && reviewedNotebook(d.notebooks);
             return !!(d && nb && findReviewNote(d.notes, nb.id, id));
           }}
         />

@@ -42,7 +42,7 @@ import { ConfirmDialog } from "./Menu";
  * Keys: Enter save & next · S skip · X not useful · ← back · 1–5 rating · L/M/H energy · T mark moment.
  * Show: new links (no genre yet), already tagged ones (re-review), or all; optionally narrowed by a
  * collection and a Raindrop search. A background pass counts what's left and finds duplicates.
- * On save, 5 stars move the link to the "AAA" collection; otherwise a rating (1–4 stars) or a note moves it to "Read".
+ * On save the link becomes a note in Notewell's "Reviewed" notebook and moves to the "Reviewed" collection in Raindrop.io.
  */
 
 const SKIPPED_KEY = "notewell-review-skipped";
@@ -177,7 +177,6 @@ export default function ReviewLinks({
   const [choice, setChoice] = useState<ReviewChoice>(emptyChoice);
   const [note, setNote] = useState("");
   const [history, setHistory] = useState<Done[]>([]);
-  const [reviewedCount, setReviewedCount] = useState(0);
   const [skipped, setSkipped] = useState<Set<number>>(loadSkipped);
   // Your own options: from your Raindrop tags (g/…, m/…, k/…) plus any added with "+" this session.
   const [raindropTags, setRaindropTags] = useState<TagCount[]>([]);
@@ -219,7 +218,7 @@ export default function ReviewLinks({
     setAdded((a) => (a[row].includes(name) ? a : { ...a, [row]: [...a[row], name] }));
     setChoice((c) => (c[row].includes(name) ? c : { ...c, [row]: toggleLimited(c[row], name, limits[row]) }));
   };
-  /** Short "Moved to AAA" message after a save. */
+  /** Short "Moved to Reviewed" message after a save. */
   const [moved, setMoved] = useState<string | null>(null);
   useEffect(() => {
     if (!moved) return;
@@ -308,7 +307,6 @@ export default function ReviewLinks({
     if (!current) return;
     const b = current;
     next({ bookmark: b, tagsBefore: b.tags, saved: true });
-    setReviewedCount((n) => n + 1);
     setWeekCount(addReviewedThisWeek(1));
     if (!isReviewed(b)) setScan((s) => (s ? { ...s, untagged: Math.max(0, s.untagged - 1) } : s));
     (async () => {
@@ -321,7 +319,6 @@ ${noteLine}`.trim() : b.note });
     })().catch((e) => {
       onToast(`Couldn't save tags for “${b.title.slice(0, 40)}”: ${e instanceof Error ? e.message : e}`);
       setQueue((q) => [b, ...q]); // back in front, so nothing is lost
-      setReviewedCount((n) => n - 1);
       setWeekCount(addReviewedThisWeek(-1));
       if (!isReviewed(b)) setScan((s) => (s ? { ...s, untagged: s.untagged + 1 } : s));
     });
@@ -352,7 +349,6 @@ ${noteLine}`.trim() : b.note });
     if (!last) return;
     setHistory((h) => h.slice(0, -1));
     if (last.saved) {
-      setReviewedCount((n) => Math.max(0, n - 1));
       setWeekCount(addReviewedThisWeek(-1));
       if (!isReviewed({ tags: last.tagsBefore })) setScan((s) => (s ? { ...s, untagged: s.untagged + 1 } : s));
     }
