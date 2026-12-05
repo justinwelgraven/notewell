@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { allTags, type Bookmark } from "../lib/raindrop";
-import { loadAllLinks } from "../lib/reviewScan";
+import type { Bookmark } from "../lib/raindrop";
 import { emptyFilter, findReferences, isEmptyFilter, type RefFilter } from "../lib/findRefs";
 import { ENERGIES, choiceFromTags, optionLabel, rowOptions, type Row } from "../lib/reviewTags";
 import { parseEmbed } from "../lib/embeds";
@@ -14,7 +13,8 @@ const isTouch = typeof window !== "undefined" && window.matchMedia("(pointer: co
  * Find references: when a brief comes in, click genre / mood / format / subject (+ rating, extras)
  * and matching saved links show up at once, best rated first, playable in place. Tick the ones that
  * fit and "Create note" puts them in a new note as link cards.
- * All links are read once per session (shared with the review screen), so filtering is instant.
+ * Searches the notes in the "Reviewed" notebook (lib/reviewedNotes.ts: each note = one reviewed link with
+ * its tags), so it's instant, works offline and on the phone; "Open note" goes to the link's note.
  */
 
 const ROWS: [Row, string][] = [
@@ -44,36 +44,23 @@ export function filterSummary(f: RefFilter): string {
 export default function FindReferences({
   onClose,
   onCreateNote,
+  links,
+  noteFor,
+  onOpenNote,
 }: {
   onClose: () => void;
   onCreateNote: (title: string, links: Bookmark[]) => void;
+  /** The Reviewed notes as links (reviewedAsLinks). */
+  links: Bookmark[];
+  noteFor: Map<number, string>;
+  onOpenNote: (noteId: string) => void;
 }) {
-  const [all, setAll] = useState<Bookmark[] | null>(null);
-  const [loaded, setLoaded] = useState(0);
-  const [error, setError] = useState<string | null>(null);
-  const [tags, setTags] = useState<string[]>([]);
+  const all = links;
+  const tags = useMemo(() => [...new Set(links.flatMap((b) => b.tags))], [links]);
   const [filter, setFilter] = useState<RefFilter>(emptyFilter);
   const [picked, setPicked] = useState<Set<number>>(new Set());
   const [playing, setPlaying] = useState<number | null>(null);
   const [shown, setShown] = useState(SHOW);
-
-  const [attempt, setAttempt] = useState(0);
-  useEffect(() => {
-    let live = true;
-    setError(null);
-    loadAllLinks((n) => live && setLoaded(n))
-      .then((a) => live && setAll(a))
-      .catch((e) => {
-        const msg = e instanceof Error ? e.message : String(e);
-        live && setError(/offline|sending request|connection|timed? ?out/i.test(msg) ? "The connection to Raindrop.io dropped while reading your links." : msg);
-      });
-    allTags()
-      .then((t) => live && setTags(t.map((x) => x.name)))
-      .catch(() => {});
-    return () => {
-      live = false;
-    };
-  }, [attempt]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && !document.querySelector(".refs .modal") && onClose();
@@ -85,7 +72,7 @@ export default function FindReferences({
   useEffect(() => setShown(SHOW), [filter]);
   const toggle = (row: Row, o: string) =>
     setFilter((f) => ({ ...f, [row]: f[row].includes(o) ? f[row].filter((x) => x !== o) : [...f[row], o] }));
-  const pickedLinks = (all ?? []).filter((b) => picked.has(b.id));
+  const pickedLinks = all.filter((b) => picked.has(b.id));
 
   // Phones: swipe in from the left edge to go back (like a note).
   const rootRef = useRef<HTMLDivElement>(null);
@@ -103,7 +90,7 @@ export default function FindReferences({
           <h2>Find references</h2>
         </div>
         <span className="review-count">
-          {all ? `${results.length.toLocaleString()} match${results.length === 1 ? "" : "es"}` : `Loading your links… ${loaded ? loaded.toLocaleString() : ""}`}
+          {`${results.length.toLocaleString()} match${results.length === 1 ? "" : "es"}`}
         </span>
         <button className="ep-icon-btn review-close" onClick={onClose} title="Close (Esc)">
           <Icon name="x" size={18} />
@@ -171,15 +158,12 @@ export default function FindReferences({
         </aside>
 
         <section className="refs-results">
-          {error && (
-            <div className="review-empty">
-              <p>{error}</p>
-              <button className="btn btn-secondary" onClick={() => setAttempt((n) => n + 1)}>
-                Try again{loaded ? ` (continues from ${loaded.toLocaleString()})` : ""}
-              </button>
-            </div>
+          {!all.length && (
+            <p className="refs-none">
+              Your Reviewed notebook is empty. Links you review (Review links) become notes there, and this searches them.
+            </p>
           )}
-          {all && !results.length && <p className="refs-none">No saved links match. Try fewer filters.</p>}
+          {all.length > 0 && !results.length && <p className="refs-none">No reviewed links match. Try fewer filters.</p>}
           <div className="refs-grid">
             {results.slice(0, shown).map((b) => {
               const c = choiceFromTags(b.tags);
@@ -213,6 +197,11 @@ export default function FindReferences({
                   </div>
                   <div className="ref-text">
                     <a href={b.link} onClick={(e) => { e.preventDefault(); void openExternal(b.link); }}>{b.title}</a>
+                    {noteFor.has(b.id) && (
+                      <button className="ref-open-note" onClick={() => onOpenNote(noteFor.get(b.id)!)} title="Open its note in the Reviewed notebook">
+                        <Icon name="note" size={13} /> Open note
+                      </button>
+                    )}
                     <div className="ref-tags">
                       {c.rating ? <span className="ref-stars">{"★".repeat(c.rating)}</span> : null}
                       {[...c.genres, ...c.moods, ...c.formats, ...c.subjects].map((t) => (

@@ -88,9 +88,17 @@ User-facing docs, setup and build steps: **README.md**.
   Vimeo is asked `getCurrentTime`. Verified in browser + Windows test copy (WebView2) 2026-12-01.
   Reading all links: Raindrop GETs retry 3× (`call` in raindrop.ts), one shared reqwest client (raindrop.rs), and
   `loadAllLinks` keeps pages already read so "Try again" in Find references continues where it stopped. "Reviewed this week" is per device (localStorage `notewell-review-week`).
-- Find references (`components/FindReferences.tsx`, `lib/findRefs.ts`): filters the session copy of all links locally (OR
-  within a row, AND across rows, min rating, extras, words); best rated first; "Create note" → new note with linkPreview
-  cards (raindropId) + tags them in-notewell.
+- **Reviewed links live in Notewell** (2026-12-05, Justin: "Raindrop is just a bookmark saver"; `lib/reviewedNotes.ts`):
+  Save & next → `saveReviewNotes` (App) creates/updates ONE note per link in notebook "Reviewed" (created when missing):
+  YouTube/Spotify `embed` or `linkPreview` card, both with `raindropId` (identity: `findReviewNote`), then the description
+  (typed, else the Raindrop note minus "Review: "/Notewell lines), note.tags = the link's own tags + review tags (no
+  `in-notewell`/`x/*`), 5★ = starred. Re-review updates the same note (empty description keeps its text). In Raindrop the
+  bookmark gets the tags + `in-notewell` and moves to collection "Reviewed" (`ensureCollection`, POST collection — added to
+  raindrop.rs). AAA/Read are no longer used. "Not for review" = tag only, no note, not moved. Review screen offers a
+  one-time "Add them as notes" for earlier-reviewed links without a note (`loadAllLinks`; not moved in Raindrop).
+- Find references (`components/FindReferences.tsx`, `lib/findRefs.ts`): searches the **Reviewed notes** (`reviewedAsLinks`
+  turns notes into Bookmark-shaped links; ids = raindropId, negative when none) — instant, offline, phone. Same filters (OR
+  within a row, AND across rows, min rating, extras, words); "Open note"; "Create note" → new note with cards.
 - Notes: search filters (`NoteFilter`: notebook / tag / edited since) in the note list's filter menu + chips. Reminders:
   `Note.remindAt` (synced; in merge `sameContent` + threeWay), Reminders view (`View` kind "reminders"), red due count in
   the sidebar, bell on cards, a notice with Open when due (once per reminder per session). Audio clips: node `noteAudio`

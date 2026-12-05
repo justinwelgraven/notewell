@@ -20,6 +20,12 @@ export const Embed = Node.create({
       src: { default: null },
       height: { default: null },
       thumb: { default: null },
+      /** The Raindrop.io bookmark this video came from (review notes, lib/reviewedNotes.ts). */
+      raindropId: {
+        default: null,
+        parseHTML: (el) => el.getAttribute("data-raindrop-id"),
+        renderHTML: (a) => (a.raindropId != null ? { "data-raindrop-id": a.raindropId } : {}),
+      },
     };
   },
 

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { allTags, bookmarksPage, collectionIdByName, collectionNames, deleteTagEverywhere, mergeDuplicates, saveReviewTags, withoutNotewellLines, type Bookmark, type TagCount } from "../lib/raindrop";
-import { addReviewedThisWeek, forgetCachedLinks, reviewedThisWeek, scanAll, updateCachedLink, type ScanResult } from "../lib/reviewScan";
+import { allTags, bookmarksPage, collectionNames, deleteTagEverywhere, ensureCollection, IN_NOTEWELL_TAG, mergeDuplicates, saveReviewTags, withoutNotewellLines, type Bookmark, type TagCount } from "../lib/raindrop";
+import { REVIEWED, reviewDescription } from "../lib/reviewedNotes";
+import { addReviewedThisWeek, forgetCachedLinks, loadAllLinks, reviewedThisWeek, scanAll, updateCachedLink, type ScanResult } from "../lib/reviewScan";
 import { connectPlayer, formatTime, framedSrc, providerOf, timesIn, withPlayerApi } from "../lib/playerControl";
 import type { Editor } from "@tiptap/react";
 import {
@@ -23,7 +24,6 @@ import {
   isReviewed,
   isSchemeTag,
   tagsFromChoice,
-  targetCollection,
   toggleLimited,
   type ReviewChoice,
 } from "../lib/reviewTags";
@@ -104,7 +104,25 @@ interface Done {
 type Mode = "new" | "tagged" | "all";
 const MODE_LABEL: Record<Mode, string> = { new: "New (no genre yet)", tagged: "Already tagged", all: "All links" };
 
-export default function ReviewLinks({ onClose, onToast }: { onClose: () => void; onToast: (text: string) => void }) {
+export interface ReviewedItem {
+  b: Bookmark;
+  schemeTags: string[];
+  description: string;
+  rating: number | null;
+}
+
+export default function ReviewLinks({
+  onClose,
+  onToast,
+  onReviewed,
+  hasReviewNote,
+}: {
+  onClose: () => void;
+  onToast: (text: string) => void;
+  /** Puts reviewed links in the "Reviewed" notebook (creates or updates their notes); returns how many were new. */
+  onReviewed: (items: ReviewedItem[]) => number;
+  hasReviewNote: (raindropId: number) => boolean;
+}) {
   const [collection, setCollection] = useState(0);
   const [mode, setMode] = useState<Mode>("new");
   const [searchDraft, setSearchDraft] = useState("");
@@ -114,6 +132,29 @@ export default function ReviewLinks({ onClose, onToast }: { onClose: () => void;
   const [scanLoaded, setScanLoaded] = useState(0);
   const [weekCount, setWeekCount] = useState(reviewedThisWeek);
   const [dupOpen, setDupOpen] = useState(false);
+  // Links reviewed before reviews went into Notewell: offered for a one-time import into "Reviewed".
+  const [toImport, setToImport] = useState<Bookmark[]>([]);
+  useEffect(() => {
+    let live = true;
+    loadAllLinks()
+      .then((all) => live && setToImport(all.filter((b) => isReviewed(b) && !isSetAside(b) && !hasReviewNote(b.id))))
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const importReviewed = () => {
+    const items = toImport.map((b) => ({
+      b,
+      schemeTags: tagsFromChoice(choiceFromTags(b.tags)),
+      description: reviewDescription(b),
+      rating: choiceFromTags(b.tags).rating,
+    }));
+    const n = onReviewed(items);
+    setToImport([]);
+    onToast(`${n.toLocaleString()} reviewed link${n === 1 ? "" : "s"} added to the Reviewed notebook`);
+  };
   const [merging, setMerging] = useState<{ keep: Bookmark; group: Bookmark[] } | null>(null);
   useEffect(() => {
     let live = true;
@@ -272,10 +313,7 @@ export default function ReviewLinks({ onClose, onToast }: { onClose: () => void;
     if (!isReviewed(b)) setScan((s) => (s ? { ...s, untagged: Math.max(0, s.untagged - 1) } : s));
     (async () => {
       let target: number | null = null;
-      if (moveTo) {
-        target = await collectionIdByName(moveTo);
-        if (target == null) onToast(`There's no collection called “${moveTo}” in Raindrop.io: tags saved, link not moved.`);
-      }
+      if (moveTo) target = await ensureCollection(moveTo); // "Reviewed": created if it isn't there yet
       const savedTags = await saveReviewTags(b, tags, isSchemeTag, noteLine, target);
       updateCachedLink({ ...b, tags: savedTags, collectionId: target ?? b.collectionId, note: noteLine ? `${withoutNotewellLines(b.note)}
 ${noteLine}`.trim() : b.note });
@@ -289,10 +327,16 @@ ${noteLine}`.trim() : b.note });
     });
   };
 
+  /**
+   * Save & next: the link becomes (or updates) a note in Notewell's "Reviewed" notebook — player or card,
+   * description, all tags — and in Raindrop.io it gets the tags and moves to the "Reviewed" collection.
+   */
   const saveAndNext = () => {
     if (!current || !choice.genres.length) return;
-    const hasNote = !!note.trim() || !!withoutNotewellLines(current.note);
-    save(tagsFromChoice(choice), note.trim() ? `Review: ${note.trim()}` : undefined, targetCollection(choice.rating, hasNote));
+    const tags = tagsFromChoice(choice);
+    const typed = note.trim();
+    onReviewed([{ b: current, schemeTags: tags, description: typed || reviewDescription(current), rating: choice.rating }]);
+    save([...tags, IN_NOTEWELL_TAG], typed ? `Review: ${typed}` : undefined, REVIEWED);
   };
   /** A save that doesn't need reviewing: tagged x/not-for-review, never shown for review again. */
   const notForReview = () => current && save([NOT_FOR_REVIEW_TAG]);
@@ -473,6 +517,20 @@ ${noteLine}`.trim() : b.note });
           <Icon name="x" size={18} />
         </button>
       </header>
+      {toImport.length > 0 && (
+        <div className="review-import">
+          <span>
+            <strong>{toImport.length.toLocaleString()}</strong> link{toImport.length === 1 ? " you reviewed earlier isn't" : "s you reviewed earlier aren't"} in your Reviewed
+            notebook yet.
+          </span>
+          <button className="btn btn-primary btn-sm" onClick={importReviewed}>
+            Add them as notes
+          </button>
+          <button className="btn btn-secondary btn-sm" onClick={() => setToImport([])}>
+            Not now
+          </button>
+        </div>
+      )}
 
       {!current ? (
         <div className="review-empty">
@@ -585,7 +643,7 @@ ${noteLine}`.trim() : b.note });
               </div>
             </div>
             <div className="review-row">
-              <h3>Rating <small>5 stars → AAA · 1–4 stars or a note → Read</small></h3>
+              <h3>Rating <small>5 stars = starred note</small></h3>
               <div className="review-stars" role="radiogroup" aria-label="Rating">
                 {[1, 2, 3, 4, 5].map((n) => (
                   <button
@@ -605,7 +663,7 @@ ${noteLine}`.trim() : b.note });
               key={current.id}
               onChange={setNote}
               onEditor={(ed) => (noteEditor.current = ed)}
-              placeholder="Note (optional) — saved in Raindrop, e.g. “great riser at 0:12”. Shift+Enter: new line"
+              placeholder="Description (optional) — goes in the note, e.g. “great riser at 0:12”. Shift+Enter: new line"
             />
           </section>
         </div>

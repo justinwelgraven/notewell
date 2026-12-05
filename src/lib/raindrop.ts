@@ -69,7 +69,7 @@ const isTransient = (e: unknown) =>
   e instanceof RaindropError ? e.status === 0 || e.status === 429 || e.status >= 500 : /offline|error sending request|timed? ?out|connection/i.test(String(e));
 
 /** Reads (GET) are tried up to 4 times (after 1, 3 and 8 s; 20 s when Raindrop says it's busy). */
-async function call<T>(method: "GET" | "PUT" | "DELETE", path: string, body?: unknown): Promise<T> {
+async function call<T>(method: "GET" | "PUT" | "DELETE" | "POST", path: string, body?: unknown): Promise<T> {
   if (method !== "GET") return callOnce<T>(method, path, body);
   const delays = [1000, 3000, 8000];
   for (let attempt = 0; ; attempt++) {
@@ -82,7 +82,7 @@ async function call<T>(method: "GET" | "PUT" | "DELETE", path: string, body?: un
   }
 }
 
-async function callOnce<T>(method: "GET" | "PUT" | "DELETE", path: string, body?: unknown): Promise<T> {
+async function callOnce<T>(method: "GET" | "PUT" | "DELETE" | "POST", path: string, body?: unknown): Promise<T> {
   let status: number;
   let text: string;
   if (isTauri) {
@@ -250,7 +250,7 @@ export function raindropIdsIn(content: JSONContent | null): number[] {
   if (!ids) {
     const out = new Set<number>();
     const walk = (n: JSONContent) => {
-      if (n.type === "linkPreview" && n.attrs?.raindropId != null) out.add(Number(n.attrs.raindropId));
+      if ((n.type === "linkPreview" || n.type === "embed") && n.attrs?.raindropId != null) out.add(Number(n.attrs.raindropId));
       n.content?.forEach(walk);
     };
     walk(content);
@@ -290,7 +290,7 @@ export async function saveReviewTags(
   /** Also move the link to this collection (same request). */
   moveToCollection?: number | null,
 ): Promise<string[]> {
-  const tags = [...b.tags.filter((t) => !isSchemeTag(t)), ...schemeTags];
+  const tags = [...new Set([...b.tags.filter((t) => !isSchemeTag(t)), ...schemeTags])];
   const body: { tags: string[]; note?: string; collection?: { $id: number } } = { tags };
   const line = noteLine?.trim();
   const kept = withoutNotewellLines(b.note);
@@ -310,6 +310,15 @@ export async function collectionIdByName(name: string): Promise<number | null> {
   // Names are remembered for the session: re-check once, in case the collection was just created.
   collections = null;
   return find(await collectionNames());
+}
+
+/** A collection's id by name; creates it (at the top level) when there's none. */
+export async function ensureCollection(name: string): Promise<number> {
+  const found = await collectionIdByName(name);
+  if (found != null) return found;
+  const r = await call<{ item: { _id: number } }>("POST", "collection", { title: name });
+  collections = null;
+  return r.item._id;
 }
 
 export interface TagCount {

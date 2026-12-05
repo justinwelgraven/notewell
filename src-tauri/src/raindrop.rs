@@ -63,6 +63,11 @@ pub async fn raindrop_request(method: String, path: String, body: Option<String>
             .put(&url)
             .header("Content-Type", "application/json")
             .body(body.unwrap_or_else(|| "{}".into())),
+        // Only used to create a collection (POST collection with {"title": ...}).
+        "POST" => client
+            .post(&url)
+            .header("Content-Type", "application/json")
+            .body(body.unwrap_or_else(|| "{}".into())),
         // Only used to remove tags (DELETE tags with {"tags": [...]}).
         "DELETE" => client
             .delete(&url)
