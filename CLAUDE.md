@@ -42,7 +42,7 @@ User-facing docs, setup and build steps: **README.md**.
 - Sync downloads/uploads 6 at a time (`pool` in engine.ts). Version history = Dropbox `files/list_revisions` + download `rev:<rev>`.
 - Web link previews: Microlink API (desktop fetches pages natively). No preview (limit / blocked / offline) → simple card from
   the URL (`basicMeta`, status "basic"), retried for a full preview once per session.
-- Tests: `npm test` (Vitest) — `lib/findRefs.test.ts`, `lib/organize.test.ts`, `lib/reviewScan.test.ts`, `lib/reviewTags.test.ts`, `lib/reviewedNotes.test.ts`, `sync/merge.test.ts`.
+- Tests: `npm test` (Vitest) — `lib/dates.test.ts`, `lib/search.test.ts`, `lib/findRefs.test.ts`, `lib/organize.test.ts`, `lib/reviewScan.test.ts`, `lib/reviewTags.test.ts`, `lib/reviewedNotes.test.ts`, `sync/merge.test.ts`.
   Both GitHub workflows run them before releasing/publishing.
 - Tags/stacks: `src/lib/organize.ts`. Renaming/deleting a tag also rewrites `#tag` in note text (else Hashtags re-adds it).
   Notebook `stack` is synced through notebooks.json (the notebooks merge signature includes it).
@@ -146,6 +146,28 @@ User-facing docs, setup and build steps: **README.md**.
   scroll/typing (viewport.ts `checkSideStatus`).
 - Window keystroke tests: don't send keystrokes to the desktop app with SendKeys — they can land in the user's active window. Use the browser preview for UI/key tests.
 
+- Batch of 2026-12-05 (Evernote/Notion/Obsidian ideas):
+  - Search (`lib/search.ts`): `parseSearch` → words (accent-insensitive, "quoted"), `tag:` (also matches `tag/…`),
+    `notebook:`/`nb:`, `is:starred|pinned|reminder`; `matchesSearch` also looks in PDF text (`attachmentText`). In the note:
+    `editor/SearchHighlight.ts` (per-word hits, current one) + `components/SearchMatchBar.tsx` (F3 / Ctrl+G, Shift = back).
+  - Templates (`lib/templates.ts`): notebook "Templates" (created on first "Save as template"); New ▾ → From template;
+    `{{date}}` `{{time}}` `{{weekday}}` filled on create.
+  - Outline (`components/OutlinePanel.tsx`, pref `showOutline`, Ctrl/⌘+Shift+U; Shift+L is code block), hidden in compact layouts and the side pane.
+  - Word count (`editor/WordCount.tsx`, footer). Focus mode dims other top-level blocks (`editor/FocusDim.ts`, class `has-cursor`).
+  - Toggle blocks: @tiptap/extension-details (`editor/Toggle.ts`, `persist: true`, new ones start open).
+  - Dates (`editor/DateChip.ts` + `lib/dates.ts`): "@" suggestion (English + Dutch words, day-first/month-first from the
+    device locale), inline atom `dateChip` {date: "YYYY-MM-DD"}; click → change / "Remind me that day" (event
+    `notewell:remind-on` → App sets the open note's reminder at 9:00) / back to text.
+  - Side by side (desktop, layout "wide" only): App `sideId` → second `EditorPane` with `onCloseSide` (class `is-side`).
+    Global editor events (`notewell:insert`) go to the pane holding the focus; focus-editor/tags only to the main pane.
+    Opened from the note's right-click menu or Shift+click on a note link (`notewell:open-note-side`).
+  - Files (`editor/NoteFile.tsx`, node `noteFile` {id,name,size,mime,text}): stored/synced like pictures (`imageIds` includes
+    it), max 25 MB; any dropped/pasted/picked file that isn't a picture or audio. PDFs: text via pdfjs-dist (legacy build,
+    loaded only when a PDF is added; first 20k chars in attr `text`), inline preview (iframe of a blob URL). Desktop
+    Open/Save = Rust `attachment_file` (cache folder + system default app, or Downloads + reveal); web = new tab / share sheet.
+  - Share (`lib/share.ts`, note ⋯ → Share): share sheet (text), copy as text, email (mailto, body cut at 1800 chars), save as a
+    stand-alone .html page (pictures inlined, cards → links, attachments named only). No hosted "public link" (would need
+    Dropbox `sharing.write` scope + re-sign-in, and Dropbox shows .html as a download, not a page).
 ## Releasing
 - Git repo lives on the Windows PC only (`.git` is Dropbox-ignored). Commit + `git push` to `main` = release:
   GitHub Actions builds/signs Mac + Windows as `v0.1.<run>` (auto-update via `tauri-plugin-updater`, `latest.json` on GitHub releases),

@@ -1,4 +1,5 @@
 import { insertTable } from "../editor/TableTools";
+import { insertToggle } from "../editor/Toggle";
 import { useEditorState, type Editor } from "@tiptap/react";
 import { isMac, kbd } from "../lib/keys";
 import { Icon } from "./Icon";
@@ -38,9 +39,10 @@ interface Props {
   onInsertUrl: () => void;
   onInsertImage: () => void;
   onInsertAudio: () => void;
+  onInsertFile: () => void;
 }
 
-export default function Toolbar({ editor, onLink, onInsertUrl, onInsertImage, onInsertAudio }: Props) {
+export default function Toolbar({ editor, onLink, onInsertUrl, onInsertImage, onInsertAudio, onInsertFile }: Props) {
   const s = useEditorState({
     editor,
     selector: ({ editor: e }) => {
@@ -105,11 +107,17 @@ export default function Toolbar({ editor, onLink, onInsertUrl, onInsertImage, on
             <MenuItem onSelect={() => { close(); insertTable(editor); }}>
               <Icon name="table" size={16} /> Table
             </MenuItem>
+            <MenuItem onSelect={() => { close(); insertToggle(editor); }}>
+              <Icon name="chevronRight" size={16} /> Toggle block
+            </MenuItem>
             <MenuItem onSelect={() => { close(); onInsertImage(); }}>
               <Icon name="image" size={16} /> Picture
             </MenuItem>
             <MenuItem onSelect={() => { close(); onInsertAudio(); }}>
               <Icon name="audio" size={16} /> Audio file
+            </MenuItem>
+            <MenuItem onSelect={() => { close(); onInsertFile(); }}>
+              <Icon name="paperclip" size={16} /> File or PDF
             </MenuItem>
             <MenuItem onSelect={() => { close(); onInsertUrl(); }}>
               <Icon name="globe" size={16} /> Link preview / YouTube / Spotify

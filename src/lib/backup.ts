@@ -6,6 +6,7 @@
 import type { JSONContent } from "@tiptap/core";
 import type { AppData, Note, Notebook } from "../types";
 import { addImageData, imageIds, localImage } from "./images";
+import { dateLabel } from "./dates";
 
 interface BackupFile {
   app: "notewell";
@@ -110,7 +111,9 @@ function inline(nodes: JSONContent[] | undefined): string {
           ? "  \n"
           : n.type === "noteLink"
             ? `[[${n.attrs?.title ?? ""}]]`
-            : inline(n.content),
+            : n.type === "dateChip"
+              ? dateLabel(n.attrs?.date ?? "")
+              : inline(n.content),
     )
     .join("");
 }
@@ -155,6 +158,8 @@ function block(n: JSONContent, indent = ""): string[] {
       return ["*(picture)*", ""];
     case "noteAudio":
       return [`*(audio: ${n.attrs?.name || "clip"})*`, ""];
+    case "noteFile":
+      return [`*(file: ${n.attrs?.name || "file"})*`, ""];
     default:
       return (n.content ?? []).flatMap((c) => block(c, indent));
   }

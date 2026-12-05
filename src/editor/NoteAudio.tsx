@@ -42,17 +42,19 @@ export const NoteAudio = Node.create({
   },
 });
 
+export const isAudioFile = (f: File) => f.type.startsWith("audio/") || /\.(mp3|wav|aiff?|m4a|aac|ogg|flac)$/i.test(f.name);
+
 export function audioFiles(list: FileList | DataTransferItemList | null | undefined): File[] {
   if (!list) return [];
   const out: File[] = [];
   for (const item of Array.from(list as ArrayLike<File | DataTransferItem>)) {
     const f = item instanceof File ? item : item.kind === "file" ? item.getAsFile() : null;
-    if (f && (f.type.startsWith("audio/") || /\.(mp3|wav|aiff?|m4a|aac|ogg|flac)$/i.test(f.name))) out.push(f);
+    if (f && isAudioFile(f)) out.push(f);
   }
   return out;
 }
 
-const readAsDataUrl = (f: Blob) =>
+export const readAsDataUrl = (f: Blob) =>
   new Promise<string>((resolve, reject) => {
     const r = new FileReader();
     r.onload = () => resolve(r.result as string);

@@ -11,6 +11,8 @@ const SECTIONS: { title: string; rows: [string, string][] }[] = [
       ["Ctrl+Shift+N", "New notebook"],
       ["Ctrl+F", "Search notes"],
       ["Ctrl+O", "Go to a note by title"],
+      ["Ctrl+Shift+U", "Show / hide the outline"],
+      ["F3 / Shift+F3", "Next / previous search match in the note"],
       ["Ctrl+Shift+T", "Add a tag to this note"],
       ["F11", "Focus mode (hide sidebar and list)"],
       ["Ctrl+/", "Show this list"],
@@ -60,6 +62,7 @@ const SECTIONS: { title: string; rows: [string, string][] }[] = [
     rows: [
       ["/", "Menu to insert a header, list, table, picture …"],
       ["[[", "Link to a note or a saved link"],
+      ["@", "Date: today, tomorrow, fri, 24 dec, in 3 days …"],
       ["#word", "Adds the tag “word” (Ctrl+click it to see all notes with that tag)"],
       ["- or *  then space", "Bulleted list"],
       ["1.  then space", "Numbered list"],

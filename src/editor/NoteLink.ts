@@ -108,12 +108,12 @@ export const NoteLink = Node.create({
       const missing = !source().some((n) => n.id === node.attrs.id);
       if (missing) dom.classList.add("is-missing");
       dom.textContent = titleOf(node.attrs.id, node.attrs.title);
-      dom.title = missing ? "This note no longer exists" : "Open note";
+      dom.title = missing ? "This note no longer exists" : "Open note · Shift+click: side by side";
       dom.addEventListener("mousedown", (e) => e.preventDefault());
       dom.addEventListener("click", (e) => {
         e.preventDefault();
         e.stopPropagation();
-        if (!missing) window.dispatchEvent(new CustomEvent("notewell:open-note", { detail: node.attrs.id }));
+        if (!missing) window.dispatchEvent(new CustomEvent(e.shiftKey ? "notewell:open-note-side" : "notewell:open-note", { detail: node.attrs.id }));
       });
       return { dom };
     };

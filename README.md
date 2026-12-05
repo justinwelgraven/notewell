@@ -4,7 +4,9 @@ A simple note-taking app with an Evernote-style three-pane layout.
 Built with [Tauri 2](https://tauri.app) (native shell) + React + [TipTap](https://tiptap.dev) (editor).
 
 ## Features
-- Sidebar with Shortcuts, Notes, Notebooks, Tags and Trash; search across titles, text and tags
+- Sidebar with Shortcuts, Notes, Notebooks, Tags and Trash; search across titles, text, tags and the text inside attached PDFs.
+  Search filters: `tag:work`, `notebook:recipes`, `is:starred` / `is:pinned` / `is:reminder`, "exact words"; in the open
+  note "n of m" with ↑/↓ (F3 / Shift+F3) jumps between matches
 - Formatting: headers, fonts, sizes, colours, bold/italic/underline/strike, highlight, lists, checklists, links, alignment, quotes, code, dividers
 - Spell check in English and Dutch together (right-click a misspelled word for suggestions, Add to dictionary or Ignore).
   Windows uses its own spell checker (install "Basic typing" for Dutch in Windows language settings); Mac and iPhone detect the language automatically
@@ -12,20 +14,34 @@ Built with [Tauri 2](https://tauri.app) (native shell) + React + [TipTap](https:
 - Pictures: paste a screenshot/photo, drag one in, or Insert → Picture (iPhone: the picture button above the keyboard). Large photos are shrunk; pictures sync through Dropbox (`/images/`)
 - Pin notes to the top of the list (right-click / long-press a note, or the note's ⋯ menu)
 - Search words are highlighted in the note list and in the open note
+- Templates: ⋯ → Save as template puts a copy in the "Templates" notebook; New ▾ → From template makes a note from it
+  (`{{date}}`, `{{time}}`, `{{weekday}}` are filled in)
+- Outline (button in the note’s top bar, Ctrl+Shift+U): the note's headings on the right; click one to jump there
+- Word count at the bottom of the note (selected words / all words; hover for characters)
+- Focus mode (F11) also dims every paragraph except the one you're typing in
+- Toggle blocks: "/" → Toggle block — a line with ▸ that shows/hides what's under it
+- Dates: type `@` → today, tomorrow, a weekday, `@24 dec`, `@in 3 days`, `@2027-01-15` → a date chip; click it to change the
+  date or set the note's reminder for that day
+- Files and PDFs: Insert → File or PDF, or drag / paste any file into a note (up to 25 MB, synced like pictures). PDFs can
+  be previewed in the note and their text is searchable; Open uses the computer's default app
+- Side by side (desktop, wide window): right-click a note → Open side by side, or Shift+click a note link
+- Share a note (⋯ → Share): share sheet (iPhone/Mac), copy as text, email, or save as a web page (.html with its pictures)
 - Version history (note's ⋯ menu, with Dropbox): see and restore earlier versions of a note
 - Backup & export (Settings): one backup file with every note and picture, a readable Markdown export, and "Restore from backup" (adds missing notes, never deletes)
 - Trash empties itself after 30 days
 - Links between notes: type `[[` and pick a note; the note you link to shows "Linked from" at the bottom
 - Tags: rename or delete a tag everywhere (⋯ next to the tag in the sidebar, or double-click it)
 - Review links (with Raindrop.io connected): go through saved links without a genre one at a time — watch, click genre / mood /
-  energy, Save & next writes the tags to Raindrop (keys: Enter save · S skip · X not useful · ← back · 1–5 stars · L/M/H energy).
-  5 stars moves the link to the "AAA" collection in Raindrop; otherwise a rating (1–4 stars) or a note moves it to "Read"
+  energy, Save & next (keys: Enter save · S skip · X not for review · ← back · 1–5 stars · L/M/H energy). Each reviewed link
+  becomes a note in the "Reviewed" notebook (card + description + tags; 5 stars = starred) and moves to the "Reviewed"
+  collection in Raindrop, so Raindrop stays a plain bookmark saver.
   Rows (A–Z): Genre, Mood, Format (commercial, trailer, …), Subject (automotive, travel, …) — "+" adds your own option (it becomes a Raindrop tag, so it shows on
   every device). The note field spell-checks English + Dutch; Shift+Enter starts a new line.
 - Saved links you link into a note get the tag `in-notewell` in Raindrop (old "Notewell: …" note lines are tidied away)
   Then in Raindrop a brief is one search, e.g. `#g/hiphop #m/upbeat #e/high`
-- Find references (with Raindrop.io): pick genre / mood / format / subject / energy / rating → matching saved links, best rated
-  first, playable in place; tick the ones that fit and "Create note" makes a note with them as cards
+- Find references: pick genre / mood / format / subject / energy / rating → matching reviewed links (searched in the
+  Reviewed notes, so it works offline and on the phone), best rated first, playable in place; tick the ones that fit and
+  "Create note" makes a note with them as cards
 - Review links extras: show new, already tagged (re-review) or all links, per collection or a Raindrop search; progress
   ("… without genre · … this week"); Duplicates (same video saved twice → keep one, tags and notes merged); Mark moment (T)
   writes the video's current time into the note, and times in a note are clickable to jump there
@@ -84,6 +100,11 @@ Press **Ctrl+/** (⌘/ on Mac) in the app for the full list. Highlights:
 | Ctrl+T | ⌘T | Strikethrough |
 | Ctrl+Shift+H | ⇧⌘H | Highlight |
 | Ctrl+K | ⌘K | Add / edit link |
+| Ctrl+O | ⌘O | Quick switcher (jump to a note by title) |
+| Ctrl+Shift+U | ⇧⌘U | Show / hide the outline |
+| F3 / Shift+F3 | ⌘G / ⇧⌘G | Next / previous search match in the note |
+| `/` | `/` | Insert menu (headers, lists, table, toggle, date, picture, file, …) |
+| `@` | `@` | Date chip |
 | Ctrl+click | ⌘-click | Open a link |
 | F11 | F11 | Focus mode |
 

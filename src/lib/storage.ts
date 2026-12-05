@@ -80,14 +80,20 @@ export async function saveFile(name: string, content: string, type: string): Pro
     await revealItemInDir(path).catch(() => {});
     return path;
   }
-  const file = new File([content], name, { type });
+  await saveBlob(name, new File([content], name, { type }));
+  return null;
+}
+
+/** Web/iPhone: hands a file to the share sheet (touch screens) or downloads it. */
+export async function saveBlob(name: string, blob: Blob): Promise<void> {
+  const file = blob instanceof File ? blob : new File([blob], name, { type: blob.type });
   const nav = navigator as Navigator & { canShare?: (d: ShareData) => boolean };
   if (matchMedia("(pointer: coarse)").matches && nav.canShare?.({ files: [file] })) {
     try {
       await navigator.share({ files: [file], title: name });
-      return null;
+      return;
     } catch (e) {
-      if ((e as Error).name === "AbortError") return null;
+      if ((e as Error).name === "AbortError") return;
     }
   }
   const url = URL.createObjectURL(file);
@@ -98,7 +104,6 @@ export async function saveFile(name: string, content: string, type: string): Pro
   a.click();
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 10000);
-  return null;
 }
 
 export interface FetchedPage {

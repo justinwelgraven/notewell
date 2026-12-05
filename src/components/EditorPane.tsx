@@ -12,7 +12,10 @@ import { findThumb, fullDate, relativeDate } from "../lib/util";
 import { openExternal } from "../lib/storage";
 import { sliceToText } from "../editor/clipboardText";
 import { focusBodyStart } from "../editor/focus";
-import { getPrefs } from "../lib/prefs";
+import { getPrefs, setPrefs, usePrefs } from "../lib/prefs";
+import OutlinePanel from "./OutlinePanel";
+import SearchMatchBar from "./SearchMatchBar";
+import { parseSearch } from "../lib/search";
 import { completedHashtags, mergeTags } from "../editor/Hashtags";
 import Toolbar from "./Toolbar";
 import MarginControl from "./MarginControl";
@@ -21,8 +24,14 @@ import { useEdgeSwipe } from "../lib/gestures";
 import { imageFiles } from "../lib/images";
 import { insertImages } from "../editor/NoteImage";
 import { audioFiles, insertAudio } from "../editor/NoteAudio";
+import { attachmentFiles, insertFiles } from "../editor/NoteFile";
 import { setSearchHighlight } from "../editor/SearchHighlight";
 import { kbd } from "../lib/keys";
+import WordCount from "../editor/WordCount";
+import { copyNoteText, emailNote, saveNotePage, shareNoteText, shareSheetAvailable } from "../lib/share";
+import { isTauri } from "../lib/storage";
+
+const toast = (text: string) => window.dispatchEvent(new CustomEvent("notewell:toast", { detail: text }));
 import { Icon } from "./Icon";
 import { Dropdown, MenuItem, PromptDialog } from "./Menu";
 
@@ -35,6 +44,7 @@ interface Props {
   onRestore: () => void;
   onDeleteForever: () => void;
   onDuplicate: () => void;
+  onSaveAsTemplate: () => void;
   focusMode: boolean;
   onToggleFocus: () => void;
   saveState: "saved" | "saving" | "error";
@@ -54,6 +64,8 @@ interface Props {
   /** Notes that link to this one ([[…]]). */
   backlinks: { id: string; title: string }[];
   onOpenNote: (id: string) => void;
+  /** Set when this is the second note shown side by side (desktop): closes it. */
+  onCloseSide?: () => void;
 }
 
 export default function EditorPane(p: Props) {
@@ -237,12 +249,18 @@ export default function EditorPane(p: Props) {
   const pickImages = () => imageInput.current?.click();
   const audioInput = useRef<HTMLInputElement>(null);
   const pickAudio = () => audioInput.current?.click();
+  const fileInput = useRef<HTMLInputElement>(null);
+  const pickFiles = () => fileInput.current?.click();
   // "/" menu (editor/SlashMenu.ts) asks for a picture, audio clip or web link card.
   useEffect(() => {
     const onInsert = (e: Event) => {
+      // Side by side: the pane with the cursor answers (the main note when neither has it).
+      const focusedSide = document.querySelector(".editor-pane.is-side")?.contains(document.activeElement);
+      if (p.onCloseSide ? !focusedSide : focusedSide) return;
       const kind = (e as CustomEvent<string>).detail;
       if (kind === "image") pickImages();
       else if (kind === "audio") pickAudio();
+      else if (kind === "file") pickFiles();
       else if (kind === "url") setDialog("url");
     };
     window.addEventListener("notewell:insert", onInsert);
@@ -271,6 +289,7 @@ export default function EditorPane(p: Props) {
 
   // Enter in the note list focuses the editor; Ctrl+Shift+T focuses the tag field.
   useEffect(() => {
+    if (p.onCloseSide) return;
     const toEditor = () => {
       if (!note.title && titleRef.current) titleRef.current.focus();
       else editor?.commands.focus("end");
@@ -340,6 +359,7 @@ export default function EditorPane(p: Props) {
   const currentLink = editor?.getAttributes("link").href as string | undefined;
   const notebook = p.notebooks.find((n) => n.id === note.notebookId);
 
+  const { showOutline } = usePrefs();
   const [tagDraft, setTagDraft] = useState("");
   const addTag = (raw: string) => {
     const t = raw.trim().replace(/,$/, "").trim();
@@ -349,10 +369,14 @@ export default function EditorPane(p: Props) {
   };
 
   return (
-    <section className="editor-pane" ref={paneRef}>
+    <section className={`editor-pane${p.onCloseSide ? " is-side" : ""}`} ref={paneRef}>
       <div className="ep-topbar">
         <div className="ep-topbar-left">
-          {p.onBack ? (
+          {p.onCloseSide ? (
+            <button className="ep-icon-btn" title="Close this note" onClick={p.onCloseSide}>
+              <Icon name="x" size={16} />
+            </button>
+          ) : p.onBack ? (
             <button className="ep-back" onClick={p.onBack} aria-label="Back to notes">
               <Icon name="chevronLeft" size={22} />
               <span>Notes</span>
@@ -395,6 +419,13 @@ export default function EditorPane(p: Props) {
             {p.saveState === "saving" ? "Saving…" : p.saveState === "error" ? "Couldn't save" : "All changes saved"}
           </span>
           <MarginControl />
+          {!p.onCloseSide && <button
+            className={`ep-icon-btn ep-outline-btn${showOutline ? " is-on" : ""}`}
+            title={`${showOutline ? "Hide" : "Show"} outline (${kbd("Ctrl+Shift+U")})`}
+            onClick={() => setPrefs({ showOutline: !showOutline })}
+          >
+            <Icon name="outline" size={17} />
+          </button>}
           {!trashed && (
             <button
               className={`ep-icon-btn${note.starred ? " is-starred" : ""}`}
@@ -421,6 +452,40 @@ export default function EditorPane(p: Props) {
                   </MenuItem>
                   <MenuItem onSelect={() => { close(); p.onReminder(); }}>{note.remindAt != null ? "Change reminder…" : "Set reminder…"}</MenuItem>
                   <MenuItem onSelect={() => { close(); p.onDuplicate(); }}>Duplicate</MenuItem>
+                  <MenuItem onSelect={() => { close(); flush(); p.onSaveAsTemplate(); }}>Save as template</MenuItem>
+                  {editor && (
+                    <>
+                      <div className="menu-sep" />
+                      <div className="menu-heading">Share</div>
+                      {shareSheetAvailable() && (
+                        <MenuItem onSelect={() => { close(); void shareNoteText(editor, note.title); }}>Share…</MenuItem>
+                      )}
+                      <MenuItem
+                        onSelect={() => {
+                          close();
+                          copyNoteText(editor, note.title).then(
+                            () => toast("Note copied as text"),
+                            () => toast("Couldn't copy"),
+                          );
+                        }}
+                      >
+                        Copy as text
+                      </MenuItem>
+                      <MenuItem onSelect={() => { close(); emailNote(editor, note.title); }}>Email…</MenuItem>
+                      <MenuItem
+                        onSelect={() => {
+                          close();
+                          flush();
+                          saveNotePage(editor, note.title, note.updatedAt).then(
+                            () => isTauri && toast("Saved to Downloads as a web page"),
+                            () => toast("Couldn't save the page"),
+                          );
+                        }}
+                      >
+                        Save as web page
+                      </MenuItem>
+                    </>
+                  )}
                   {p.onHistory && (
                     <MenuItem onSelect={() => { close(); flush(); p.onHistory!(); }}>Version history…</MenuItem>
                   )}
@@ -449,7 +514,7 @@ export default function EditorPane(p: Props) {
           <button className="btn btn-danger btn-sm" onClick={p.onDeleteForever}>Delete permanently</button>
         </div>
       ) : (
-        editor && <Toolbar editor={editor} onLink={() => setDialog("link")} onInsertUrl={() => setDialog("url")} onInsertImage={pickImages} onInsertAudio={pickAudio} />
+        editor && <Toolbar editor={editor} onLink={() => setDialog("link")} onInsertUrl={() => setDialog("url")} onInsertImage={pickImages} onInsertAudio={pickAudio} onInsertFile={pickFiles} />
       )}
       <input
         ref={imageInput}
@@ -475,7 +540,20 @@ export default function EditorPane(p: Props) {
           if (editor && files.length) void insertAudio(editor, files);
         }}
       />
+      <input
+        ref={fileInput}
+        type="file"
+        multiple
+        hidden
+        onChange={(e) => {
+          const files = attachmentFiles(e.target.files);
+          e.target.value = "";
+          if (editor && files.length) void insertFiles(editor, files);
+        }}
+      />
 
+      <div className="ep-main">
+        {editor && parseSearch(p.search ?? "").words.length > 0 && <SearchMatchBar editor={editor} />}
       <div className="ep-scroll" onClick={handleBodyClick} onMouseDown={handlePageMouseDown}>
         <div className="ep-doc">
           <textarea
@@ -521,6 +599,9 @@ export default function EditorPane(p: Props) {
         </div>
       </div>
 
+        {showOutline && !p.onCloseSide && editor && <OutlinePanel editor={editor} />}
+      </div>
+
       {editor && !trashed && <KeyboardBar editor={editor} onInsertImage={pickImages} />}
       <footer className="ep-footer">
         <div className="ep-tags">
@@ -556,6 +637,7 @@ export default function EditorPane(p: Props) {
             </>
           )}
         </div>
+        {editor && <WordCount editor={editor} />}
         <span className="ep-edited" title={fullDate(note.updatedAt)}>Edited {relativeDate(note.updatedAt).toLowerCase()}</span>
       </footer>
 

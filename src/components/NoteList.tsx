@@ -1,4 +1,5 @@
 import { memo, useCallback, useEffect, useRef, useState } from "react";
+import { parseSearch, wordRanges } from "../lib/search";
 import { IMAGE_THUMB_PREFIX, loadImage } from "../lib/images";
 import { PULL_TRIGGER, useEdgeSwipe, useLongPress, usePullToRefresh } from "../lib/gestures";
 import type { Note, NoteFilter, Notebook, SortMode } from "../types";
@@ -69,16 +70,16 @@ function remindLabel(at: number, now: number): string {
   return d.toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" });
 }
 
-/** Text with the search words marked. */
+/** Text with the search words marked (each word, accent- and case-insensitive; see lib/search.ts). */
 function Marked({ text, query }: { text: string; query: string }) {
-  if (!query) return <>{text}</>;
-  const lower = text.toLowerCase();
+  const ranges = query ? wordRanges(text, parseSearch(query).words) : [];
+  if (!ranges.length) return <>{text}</>;
   const parts: React.ReactNode[] = [];
   let at = 0;
-  for (let i = lower.indexOf(query); i !== -1; i = lower.indexOf(query, i + query.length)) {
-    if (i > at) parts.push(text.slice(at, i));
-    parts.push(<mark key={i} className="search-hit">{text.slice(i, i + query.length)}</mark>);
-    at = i + query.length;
+  for (const [a, b] of ranges) {
+    if (a > at) parts.push(text.slice(at, a));
+    parts.push(<mark key={a} className="search-hit">{text.slice(a, b)}</mark>);
+    at = b;
   }
   parts.push(text.slice(at));
   return <>{parts}</>;
@@ -87,7 +88,7 @@ function Marked({ text, query }: { text: string; query: string }) {
 /** List snippet; while searching, starts near the first match so it's visible. */
 function snippetOf(text: string, query: string): string {
   const flat = text.replace(/\s+/g, " ").trim();
-  const i = query ? flat.toLowerCase().indexOf(query) : -1;
+  const i = query ? (wordRanges(flat, parseSearch(query).words)[0]?.[0] ?? -1) : -1;
   if (i > 60) return "…" + flat.slice(i - 40, i + 180);
   return flat.slice(0, 220);
 }

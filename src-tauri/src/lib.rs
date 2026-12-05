@@ -140,18 +140,16 @@ mod spellcheck_tests {
     }
 }
 
-/// Writes an export/backup file to the Downloads folder (never overwriting) and returns its path.
-#[tauri::command]
-fn save_export(app: AppHandle, name: String, contents: String) -> Result<String, String> {
-    let dir = app.path().download_dir().map_err(|e| e.to_string())?;
-    fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+/// A free path for `name` in `dir` ("name (2).ext" when taken), with unsafe characters replaced.
+fn unique_path(dir: &std::path::Path, name: &str) -> std::path::PathBuf {
     let safe: String = name
         .chars()
         .map(|c| if c.is_alphanumeric() || " ._-()".contains(c) { c } else { '_' })
         .collect();
+    let safe = if safe.trim_start_matches('.').is_empty() { "file".to_string() } else { safe };
     let (stem, ext) = match safe.rfind('.') {
-        Some(i) => (safe[..i].to_string(), safe[i..].to_string()),
-        None => (safe.clone(), String::new()),
+        Some(i) if i > 0 => (safe[..i].to_string(), safe[i..].to_string()),
+        _ => (safe.clone(), String::new()),
     };
     let mut path = dir.join(&safe);
     let mut n = 2;
@@ -159,8 +157,76 @@ fn save_export(app: AppHandle, name: String, contents: String) -> Result<String,
         path = dir.join(format!("{stem} ({n}){ext}"));
         n += 1;
     }
+    path
+}
+
+/// Writes an export/backup file to the Downloads folder (never overwriting) and returns its path.
+#[tauri::command]
+fn save_export(app: AppHandle, name: String, contents: String) -> Result<String, String> {
+    let dir = app.path().download_dir().map_err(|e| e.to_string())?;
+    fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let path = unique_path(&dir, &name);
     fs::write(&path, contents).map_err(|e| e.to_string())?;
     Ok(path.to_string_lossy().into_owned())
+}
+
+/// Decodes the base64 part of a data URL ("data:<type>;base64,<data>").
+fn data_url_bytes(data_url: &str) -> Result<Vec<u8>, String> {
+    let b64 = data_url.split_once(";base64,").map(|(_, d)| d).ok_or("not a data URL")?;
+    let mut out = Vec::with_capacity(b64.len() * 3 / 4);
+    let (mut buf, mut bits) = (0u32, 0u32);
+    for c in b64.bytes() {
+        let v = match c {
+            b'A'..=b'Z' => c - b'A',
+            b'a'..=b'z' => c - b'a' + 26,
+            b'0'..=b'9' => c - b'0' + 52,
+            b'+' | b'-' => 62,
+            b'/' | b'_' => 63,
+            b'=' | b'\n' | b'\r' | b' ' => continue,
+            _ => return Err("bad base64".into()),
+        } as u32;
+        buf = (buf << 6) | v;
+        bits += 6;
+        if bits >= 8 {
+            bits -= 8;
+            out.push((buf >> bits) as u8);
+            buf &= (1 << bits) - 1;
+        }
+    }
+    Ok(out)
+}
+
+/// A file attached to a note (PDF, document, …): `open` writes a copy to Notewell's cache folder and opens
+/// it with the system's default app; otherwise it's saved to Downloads. Returns the file's path.
+#[tauri::command]
+fn attachment_file(app: AppHandle, name: String, data_url: String, open: bool) -> Result<String, String> {
+    let bytes = data_url_bytes(&data_url)?;
+    let dir = if open {
+        let d = app.path().app_cache_dir().map_err(|e| e.to_string())?.join("attachments");
+        // Old copies are only for viewing; start clean so the folder doesn't grow.
+        let _ = fs::remove_dir_all(&d);
+        d
+    } else {
+        app.path().download_dir().map_err(|e| e.to_string())?
+    };
+    fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let path = unique_path(&dir, &name);
+    fs::write(&path, bytes).map_err(|e| e.to_string())?;
+    if open {
+        use tauri_plugin_opener::OpenerExt;
+        app.opener().open_path(path.to_string_lossy(), None::<&str>).map_err(|e| e.to_string())?;
+    }
+    Ok(path.to_string_lossy().into_owned())
+}
+
+#[cfg(test)]
+mod attachment_tests {
+    #[test]
+    fn decodes_data_urls() {
+        assert_eq!(super::data_url_bytes("data:text/plain;base64,aGVsbG8gd29ybGQ=").unwrap(), b"hello world");
+        assert_eq!(super::data_url_bytes("data:x;base64,AAE=").unwrap(), vec![0u8, 1]);
+        assert!(super::data_url_bytes("hello").is_err());
+    }
 }
 
 #[derive(serde::Serialize)]
@@ -422,6 +488,7 @@ pub fn run() {
             load_data,
             save_data,
             save_export,
+            attachment_file,
             files::image_file_read,
             files::image_file_write,
             files::backups_folder,

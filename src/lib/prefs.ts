@@ -13,6 +13,8 @@ export interface Prefs {
   noteFontSize: number;
   /** Checklists: ticking an item moves it below the unticked ones; unticking puts it back (editor/CheckedToBottom.ts). */
   checkedToBottom: boolean;
+  /** Desktop: the outline (headings) panel beside the note. */
+  showOutline: boolean;
 }
 
 export const NOTE_FONT = { min: 12, max: 24, default: 16 };
@@ -26,7 +28,7 @@ export const MARGIN_PRESETS: [string, number][] = [
 ];
 
 const KEY = "notewell-prefs";
-const DEFAULTS: Prefs = { theme: "system", waCopy: true, noteMargin: NOTE_MARGIN.default, noteFontSize: NOTE_FONT.default, checkedToBottom: false };
+const DEFAULTS: Prefs = { theme: "system", waCopy: true, noteMargin: NOTE_MARGIN.default, noteFontSize: NOTE_FONT.default, checkedToBottom: false, showOutline: false };
 
 function load(): Prefs {
   try {

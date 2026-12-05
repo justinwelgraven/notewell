@@ -14,6 +14,9 @@ interface Props {
   onReminder: () => void;
   onMove: (notebookId: string) => void;
   onDuplicate: () => void;
+  onSaveAsTemplate: () => void;
+  /** Desktop, wide window: show this note next to the open one. */
+  onOpenSide?: () => void;
   onTrash: () => void;
   onRestore: () => void;
   onDeleteForever: () => void;
@@ -70,11 +73,13 @@ export default function NoteActions(p: Props) {
         ) : (
           <>
             {!p.at && row("note", "Open", act(p.onOpen))}
+            {p.onOpenSide && row("columns", "Open side by side", act(p.onOpenSide))}
             {row("star", p.note.starred ? "Remove from Shortcuts" : "Add to Shortcuts", act(p.onStar))}
             {row("pin", p.note.pinned ? "Unpin from top" : "Pin to top of list", act(p.onPin))}
             {row("bell", p.note.remindAt != null ? "Change reminder…" : "Set reminder…", act(p.onReminder))}
             {row("notebook", "Move to notebook…", () => setMoving(true))}
             {row("copy", "Duplicate", act(p.onDuplicate))}
+            {row("template", "Save as template", act(p.onSaveAsTemplate))}
             {row("trash", "Move to Trash", act(p.onTrash), "is-danger")}
           </>
         )}

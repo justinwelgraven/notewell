@@ -1,3 +1,4 @@
+import { fromIso } from "./lib/dates";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { AppData, Note, NoteFilter, SortMode, View } from "./types";
 import { isTauri, loadData, onAppClose, openQuickNote, saveData } from "./lib/storage";
@@ -43,6 +44,9 @@ import { collectionNames, markInNotewell, type Bookmark } from "./lib/raindrop";
 import ErrorBoundary from "./components/ErrorBoundary";
 import { linkedNoteIds, setCurrentNoteForLinks, setNoteLinkSource } from "./editor/NoteLink";
 import { setRaindropNotesSource } from "./lib/raindrop";
+import { getPrefs, setPrefs } from "./lib/prefs";
+import { isEmptySearch, matchesSearch, parseSearch } from "./lib/search";
+import { fillContent, fillPlaceholders, TEMPLATES, templatesNotebook, templatesOf } from "./lib/templates";
 import { fetchLinkThumb, findReviewNote, REVIEWED, reviewContent, reviewedAsLinks, reviewedNotebook, reviewNoteTags, withCardImage } from "./lib/reviewedNotes";
 import { parseEmbed } from "./lib/embeds";
 import { isSchemeTag } from "./lib/reviewTags";
@@ -94,6 +98,8 @@ export default function App() {
   const [search, setSearch] = useState("");
   const [sort, setSort] = useState<SortMode>(() => (localStorage.getItem("notewell-sort") as SortMode) || "updated");
   const [focusMode, setFocusMode] = useState(false);
+  /** Desktop: a second note shown next to the open one ("Open side by side"). */
+  const [sideId, setSideId] = useState<string | null>(null);
   const [saveState, setSaveState] = useState<"saved" | "saving" | "error">("saved");
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -435,7 +441,7 @@ export default function App() {
 
   const visibleNotes = useMemo(() => {
     if (!data) return [];
-    const q = search.trim().toLowerCase();
+    const q = parseSearch(search);
     let list = data.notes.filter((n) => {
       if (view.kind === "trash") return n.trashedAt !== null;
       if (n.trashedAt !== null) return false;
@@ -458,11 +464,7 @@ export default function App() {
             : Date.now() - (noteFilter.since === "7d" ? 7 : 30) * 86400000;
       list = list.filter((n) => n.updatedAt >= start);
     }
-    if (q) {
-      list = list.filter(
-        (n) => n.title.toLowerCase().includes(q) || n.text.toLowerCase().includes(q) || n.tags.some((t) => t.toLowerCase().includes(q)),
-      );
-    }
+    if (!isEmptySearch(q)) list = list.filter((n) => matchesSearch(n, q, data.notebooks));
     const sorted = [...list];
     if (sort === "title") sorted.sort((a, b) => (a.title || "Untitled").localeCompare(b.title || "Untitled"));
     else if (sort === "created") sorted.sort((a, b) => b.createdAt - a.createdAt);
@@ -507,6 +509,10 @@ export default function App() {
   }, [visibleNotes]);
 
   const selected = data?.notes.find((n) => n.id === selectedId) ?? null;
+  const sideNote =
+    sideId && sideId !== selectedId && layout === "wide"
+      ? (data?.notes.find((n) => n.id === sideId && n.trashedAt === null) ?? null)
+      : null;
 
   // ---- Links between notes ("[[") ----
   useEffect(() => {
@@ -527,9 +533,31 @@ export default function App() {
   }, []);
   useEffect(() => {
     const onOpen = (e: Event) => openNote((e as CustomEvent<string>).detail);
+    // Shift+click on a note link: open it side by side (wide window), else as usual.
+    const onOpenSide = (e: Event) => {
+      const id = (e as CustomEvent<string>).detail;
+      if (layout === "wide" && id !== selectedId) setSideId(id);
+      else openNote(id);
+    };
     window.addEventListener("notewell:open-note", onOpen);
-    return () => window.removeEventListener("notewell:open-note", onOpen);
-  }, [openNote]);
+    window.addEventListener("notewell:open-note-side", onOpenSide);
+    return () => {
+      window.removeEventListener("notewell:open-note", onOpen);
+      window.removeEventListener("notewell:open-note-side", onOpenSide);
+    };
+  }, [openNote, layout, selectedId]);
+  // A date chip's "Remind me that day" → the open note's reminder at 9:00 that day.
+  useEffect(() => {
+    const onRemind = (e: Event) => {
+      const d = fromIso((e as CustomEvent<string>).detail);
+      if (!d || !selectedId) return;
+      d.setHours(9, 0, 0, 0);
+      setReminder(selectedId, d.getTime());
+      setToast({ text: `Reminder set for ${d.toLocaleString(undefined, { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}` });
+    };
+    window.addEventListener("notewell:remind-on", onRemind);
+    return () => window.removeEventListener("notewell:remind-on", onRemind);
+  });
   /** Notes that link to the open note (shown as "Linked from" under it). */
   const backlinks = useMemo(
     () =>
@@ -574,6 +602,47 @@ export default function App() {
     setSelectedId(note.id);
     setMobilePane("editor");
   }, [data, view]);
+
+  /** A copy of a note in the "Templates" notebook (created when missing). */
+  const saveAsTemplate = (id: string) => {
+    const src = data?.notes.find((n) => n.id === id);
+    if (!data || !src) return;
+    const now = Date.now();
+    let nb = templatesNotebook(data.notebooks);
+    const newNb = nb ? null : { id: uid(), name: TEMPLATES, createdAt: now };
+    nb = nb ?? newNb!;
+    const copy: Note = { ...src, id: uid(), notebookId: nb.id, starred: false, pinned: false, remindAt: null, createdAt: now, updatedAt: now };
+    setData((d) => d && { ...d, notebooks: newNb ? [...d.notebooks, newNb] : d.notebooks, notebooksUpdatedAt: newNb ? now : d.notebooksUpdatedAt, notes: [copy, ...d.notes] });
+    setToast({ text: `“${src.title.trim() || "Untitled"}” saved as a template — find it under New ▾ › From template` });
+  };
+
+  /** A new note from a template, in the current notebook (or the default one), with {{date}} etc. filled in. */
+  const createFromTemplate = (templateId: string) => {
+    const t = data?.notes.find((n) => n.id === templateId);
+    if (!data || !t) return;
+    const now = Date.now();
+    const tplNb = templatesNotebook(data.notebooks);
+    const notebookId = view.kind === "notebook" && view.id !== tplNb?.id ? view.id : data.defaultNotebookId;
+    const content = fillContent(t.content);
+    const note: Note = {
+      id: uid(),
+      title: fillPlaceholders(t.title),
+      content,
+      text: docText(content),
+      thumb: findThumb(content),
+      notebookId,
+      tags: [...t.tags],
+      starred: false,
+      trashedAt: null,
+      createdAt: now,
+      updatedAt: now,
+    };
+    setData((d) => d && { ...d, notes: [note, ...d.notes] });
+    if (view.kind === "trash" || (view.kind === "notebook" && view.id === tplNb?.id)) setView({ kind: "all" });
+    setSearch("");
+    setSelectedId(note.id);
+    setMobilePane("editor");
+  };
 
   const duplicateNote = (id: string) => {
     if (!data) return;
@@ -705,6 +774,9 @@ export default function App() {
         e.preventDefault();
         setFocusMode(false);
         setTimeout(() => searchRef.current?.focus(), 0);
+      } else if (mod && e.shiftKey && key === "u") {
+        e.preventDefault();
+        setPrefs({ showOutline: !getPrefs().showOutline });
       } else if (mod && !e.shiftKey && !e.altKey && key === "o") {
         e.preventDefault();
         setShowSwitcher((v) => !v);
@@ -900,6 +972,8 @@ export default function App() {
           search={search}
           onSearch={setSearch}
           onNewNote={createNote}
+          templates={templatesOf(data.notes, data.notebooks)}
+          onNewFromTemplate={createFromTemplate}
           onNewNotebook={() => setDialog({ kind: "newNotebook" })}
           onRenameNotebook={(id) => setDialog({ kind: "renameNotebook", id })}
           onDeleteNotebook={(id) => setDialog({ kind: "deleteNotebook", id })}
@@ -1000,6 +1074,7 @@ export default function App() {
             onRestore={() => restoreNote(selected.id)}
             onDeleteForever={() => setDialog({ kind: "deleteNote", id: selected.id })}
             onDuplicate={() => duplicateNote(selected.id)}
+            onSaveAsTemplate={() => saveAsTemplate(selected.id)}
             focusMode={focusMode}
             onToggleFocus={() => setFocusMode((f) => !f)}
             saveState={saveState}
@@ -1015,6 +1090,42 @@ export default function App() {
         </section>
       )}
 
+      {sideNote && (
+        <ErrorBoundary scope="note" resetKey={sideNote.id}>
+          <EditorPane
+            key={`side-${sideNote.id}`}
+            onCloseSide={() => setSideId(null)}
+            rev={quickRev[sideNote.id] ?? 0}
+            backlinks={[]}
+            onOpenNote={openNote}
+            onToggleStar={() => toggleFlag(sideNote.id, "starred")}
+            onTogglePin={() => toggleFlag(sideNote.id, "pinned")}
+            onReminder={() => setReminderFor(sideNote.id)}
+            onHistory={dbx.connected ? () => setHistoryFor(sideNote.id) : undefined}
+            note={sideNote}
+            notebooks={[...data.notebooks].sort((a, b) => a.name.localeCompare(b.name))}
+            allTags={allTags}
+            onChange={(patch) => updateNote(sideNote.id, patch)}
+            onTrash={() => {
+              const id = sideNote.id;
+              trashNote(id);
+              setSideId(null);
+              setToast({ text: "Note moved to Trash", undo: () => restoreNote(id) });
+            }}
+            onOpenTag={(tag) => {
+              setSearch("");
+              setView({ kind: "tag", tag });
+            }}
+            onRestore={() => restoreNote(sideNote.id)}
+            onDeleteForever={() => setDialog({ kind: "deleteNote", id: sideNote.id })}
+            onDuplicate={() => duplicateNote(sideNote.id)}
+            onSaveAsTemplate={() => saveAsTemplate(sideNote.id)}
+            focusMode={focusMode}
+            onToggleFocus={() => setFocusMode((f) => !f)}
+            saveState={saveState}
+          />
+        </ErrorBoundary>
+      )}
       {webUpdate && (
         <div className="update-banner" role="status">
           <Icon name="refresh" size={16} />
@@ -1082,6 +1193,8 @@ export default function App() {
               onReminder={() => setReminderFor(n.id)}
               onMove={(notebookId) => updateNote(n.id, { notebookId })}
               onDuplicate={() => duplicateNote(n.id)}
+              onSaveAsTemplate={() => saveAsTemplate(n.id)}
+              onOpenSide={layout === "wide" && n.id !== selectedId ? () => setSideId(n.id) : undefined}
               onTrash={() => {
                 trashNote(n.id);
                 setToast({ text: "Note moved to Trash", undo: () => restoreNote(n.id) });

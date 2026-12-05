@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import type { AppData, View } from "../types";
+import type { AppData, Note, View } from "../types";
 import { isMac, kbd, QUICK_NOTE_KEYS } from "../lib/keys";
 import { Icon } from "./Icon";
 import { Dropdown, MenuItem } from "./Menu";
@@ -17,6 +17,9 @@ interface Props {
   search: string;
   onSearch: (s: string) => void;
   onNewNote: () => void;
+  /** Notes in the "Templates" notebook (lib/templates.ts). */
+  templates?: Note[];
+  onNewFromTemplate?: (templateId: string) => void;
   onNewNotebook: () => void;
   onRenameNotebook: (id: string) => void;
   onDeleteNotebook: (id: string) => void;
@@ -413,6 +416,7 @@ export default function Sidebar(p: Props) {
         <input
           ref={p.searchRef}
           placeholder="Search"
+          title='Search notes. Filters: tag:name · notebook:name · is:starred · is:pinned · is:reminder · "exact words"'
           value={p.search}
           onChange={(e) => p.onSearch(e.target.value)}
           onKeyDown={(e) => e.key === "Escape" && p.onSearch("")}
@@ -439,6 +443,18 @@ export default function Sidebar(p: Props) {
             <>
               <MenuItem onSelect={() => { close(); p.onNewNote(); }} shortcut={kbd("Ctrl+N")}>Note</MenuItem>
               <MenuItem onSelect={() => { close(); p.onNewNotebook(); }}>Notebook</MenuItem>
+              <div className="menu-sep" />
+              <div className="menu-heading">From template</div>
+              {p.templates?.length ? (
+                p.templates.map((t) => (
+                  <MenuItem key={t.id} onSelect={() => { close(); p.onNewFromTemplate?.(t.id); }}>
+                    <Icon name="template" size={15} /> {t.title.trim() || "Untitled"}
+                  </MenuItem>
+                ))
+              ) : (
+                <div className="menu-hint">Open a note's ⋯ menu and choose “Save as template”.</div>
+              )}
+              <div className="menu-sep" />
               {p.onQuickNote && (
                 <MenuItem onSelect={() => { close(); p.onQuickNote!(); }} shortcut={QUICK_NOTE_KEYS}>Quick note window</MenuItem>
               )}

@@ -1,4 +1,5 @@
 import type { Fragment, Node as PMNode, Slice } from "@tiptap/pm/model";
+import { dateLabel } from "../lib/dates";
 
 /**
  * Builds the plain-text version of copied note content.
@@ -63,6 +64,8 @@ function block(node: PMNode, wa: boolean): string[] {
       return []; // pictures can't go into plain text
     case "noteAudio":
       return [`[audio: ${node.attrs.name || "clip"}]`];
+    case "noteFile":
+      return [`[file: ${node.attrs.name || "file"}]`];
     default:
       return node.isTextblock ? inline(node.content, wa).split("\n") : blocks(node.content, wa);
   }
@@ -112,7 +115,7 @@ function inline(frag: Fragment, wa: boolean, noBold = false): string {
     }
     if (!node.isText) {
       // A link to another note copies as its title.
-      out += node.type.name === "noteLink" ? node.attrs.title : node.textContent;
+      out += node.type.name === "noteLink" ? node.attrs.title : node.type.name === "dateChip" ? dateLabel(node.attrs.date) : node.textContent;
       return;
     }
     let text = node.text ?? "";

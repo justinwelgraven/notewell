@@ -1,3 +1,4 @@
+import { dateLabel } from "./dates";
 import type { JSONContent } from "@tiptap/core";
 import type { AppData } from "../types";
 
@@ -40,7 +41,8 @@ export function docText(node: JSONContent | null | undefined): string {
   if (node.type === "text") return node.text ?? "";
   if (node.type === "hardBreak") return "\n";
   if (node.type === "noteLink") return node.attrs?.title ?? "";
-  if (node.type === "noteAudio") return node.attrs?.name ?? "";
+  if (node.type === "dateChip") return dateLabel(node.attrs?.date ?? "");
+  if (node.type === "noteAudio" || node.type === "noteFile") return node.attrs?.name ?? "";
   const inner = (node.content ?? []).map(docText);
   const isBlockContainer = (node.content ?? []).some((c) => c.type !== "text" && c.type !== "hardBreak");
   return inner.join(isBlockContainer ? "\n" : "");

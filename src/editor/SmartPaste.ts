@@ -4,6 +4,7 @@ import { isUrl, parseEmbed } from "../lib/embeds";
 import { imageFiles } from "../lib/images";
 import { insertImages } from "./NoteImage";
 import { audioFiles, insertAudio } from "./NoteAudio";
+import { attachmentFiles, insertFiles } from "./NoteFile";
 
 /** Inserts a URL as a player (YouTube/Spotify) or a link preview card. */
 export function insertUrlBlock(editor: Editor, url: string) {
@@ -61,6 +62,11 @@ export const SmartPaste = Extension.create({
               void insertAudio(editor, clips);
               return true;
             }
+            const docs = attachmentFiles(event.clipboardData?.items);
+            if (docs.length && !editor.isActive("codeBlock")) {
+              void insertFiles(editor, docs);
+              return true;
+            }
             const text = event.clipboardData?.getData("text/plain")?.trim();
             if (!text || !isUrl(text) || shiftHeld) return false;
             if (editor.isActive("codeBlock")) return false;
@@ -74,7 +80,8 @@ export const SmartPaste = Extension.create({
           handleDrop(view, event) {
             const pics = imageFiles((event as DragEvent).dataTransfer?.files);
             const clips = audioFiles((event as DragEvent).dataTransfer?.files);
-            if (!pics.length && !clips.length) return false;
+            const docs = attachmentFiles((event as DragEvent).dataTransfer?.files);
+            if (!pics.length && !clips.length && !docs.length) return false;
             event.preventDefault();
             const at = view.posAtCoords({ left: (event as DragEvent).clientX, top: (event as DragEvent).clientY });
             // Insert between blocks: at the end of the block that was dropped on.
@@ -82,6 +89,7 @@ export const SmartPaste = Extension.create({
             const pos = $pos && $pos.depth > 0 ? $pos.after(1) : undefined;
             if (pics.length) void insertImages(editor, pics, pos);
             if (clips.length) void insertAudio(editor, clips, pos);
+            if (docs.length) void insertFiles(editor, docs, pos);
             return true;
           },
         },

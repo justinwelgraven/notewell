@@ -11,6 +11,7 @@ import { Hashtags } from "./Hashtags";
 import { EvernoteShortcuts } from "./Shortcuts";
 import { NoteImage } from "./NoteImage";
 import { NoteAudio } from "./NoteAudio";
+import { NoteFile } from "./NoteFile";
 import { SearchHighlight } from "./SearchHighlight";
 import { NoteLink } from "./NoteLink";
 import { isMac } from "../lib/keys";
@@ -20,6 +21,9 @@ import { BlockDrag } from "./BlockDrag";
 import { Tables, TableTools } from "./TableTools";
 import { SlashMenu } from "./SlashMenu";
 import { CheckedToBottom } from "./CheckedToBottom";
+import { FocusDim } from "./FocusDim";
+import { Toggles } from "./Toggle";
+import { DateChip } from "./DateChip";
 
 /**
  * Attributes of the note text. On Apple devices the text is *not* marked as English (lang=""), so the
@@ -48,6 +52,7 @@ export const editorExtensions = [
   Embed,
   NoteImage,
   NoteAudio,
+  NoteFile,
   NoteLink,
   SmartPaste,
   SearchHighlight,
@@ -60,4 +65,7 @@ export const editorExtensions = [
   TableTools,
   SlashMenu,
   CheckedToBottom,
+  FocusDim,
+  ...Toggles,
+  DateChip,
 ];
