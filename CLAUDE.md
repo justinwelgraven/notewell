@@ -96,6 +96,8 @@ User-facing docs, setup and build steps: **README.md**.
   bookmark gets the tags + `in-notewell` and moves to collection "Reviewed" (`ensureCollection`, POST collection — added to
   raindrop.rs). AAA/Read are no longer used. "Not for review" = tag only, no note, not moved. Review screen offers a
   one-time "Add them as notes" for earlier-reviewed links without a note (`loadAllLinks`; not moved in Raindrop).
+  Links without a Raindrop cover (often Vimeo / plain sites) get a picture in the background (`fillReviewThumbs`, 4 at a
+  time): Vimeo oEmbed `thumbnail_url`, else `fetchLinkMeta` image → card `image` + note thumb (`withCardImage`).
 - Find references (`components/FindReferences.tsx`, `lib/findRefs.ts`): searches the **Reviewed notes** (`reviewedAsLinks`
   turns notes into Bookmark-shaped links; ids = raindropId, negative when none) — instant, offline, phone. Same filters (OR
   within a row, AND across rows, min rating, extras, words); "Open note"; "Create note" → new note with cards.

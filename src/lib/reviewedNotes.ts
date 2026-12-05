@@ -7,6 +7,7 @@
 import type { JSONContent } from "@tiptap/core";
 import type { Note } from "../types";
 import { parseEmbed } from "./embeds";
+import { fetchLinkMeta } from "./metadata";
 import { withoutNotewellLines, type Bookmark } from "./raindrop";
 
 export const REVIEWED = "Reviewed";
@@ -125,4 +126,40 @@ export function reviewedAsLinks(notes: Note[], notebookId: string | null): { lin
     });
   }
   return { links, noteFor };
+}
+
+/**
+ * A picture for a link without a cover from Raindrop: Vimeo's own thumbnail (its oEmbed API), otherwise
+ * the page's preview image (fetched natively on desktop, via Microlink on the web). Null when there's none.
+ */
+export async function fetchLinkThumb(url: string): Promise<string | null> {
+  if (/vimeo\.com\//i.test(url)) {
+    try {
+      const r = await fetch(`https://vimeo.com/api/oembed.json?url=${encodeURIComponent(url)}`);
+      if (r.ok) {
+        const j = (await r.json()) as { thumbnail_url?: string };
+        if (j.thumbnail_url) return j.thumbnail_url;
+      }
+    } catch {}
+  }
+  try {
+    return (await fetchLinkMeta(url)).image;
+  } catch {
+    return null;
+  }
+}
+
+/** The note's content with `image` on its first link card (when that card has no picture yet). */
+export function withCardImage(content: JSONContent | null, image: string): JSONContent | null {
+  if (!content) return content;
+  let done = false;
+  const walk = (n: JSONContent): JSONContent => {
+    if (done) return n;
+    if (n.type === "linkPreview") {
+      done = true;
+      return n.attrs?.image ? n : { ...n, attrs: { ...n.attrs, image } };
+    }
+    return n.content ? { ...n, content: n.content.map(walk) } : n;
+  };
+  return walk(content);
 }

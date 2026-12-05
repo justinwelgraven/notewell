@@ -43,7 +43,8 @@ import { collectionNames, markInNotewell, type Bookmark } from "./lib/raindrop";
 import ErrorBoundary from "./components/ErrorBoundary";
 import { linkedNoteIds, setCurrentNoteForLinks, setNoteLinkSource } from "./editor/NoteLink";
 import { setRaindropNotesSource } from "./lib/raindrop";
-import { findReviewNote, REVIEWED, reviewContent, reviewedAsLinks, reviewNoteTags } from "./lib/reviewedNotes";
+import { fetchLinkThumb, findReviewNote, REVIEWED, reviewContent, reviewedAsLinks, reviewNoteTags, withCardImage } from "./lib/reviewedNotes";
+import { parseEmbed } from "./lib/embeds";
 import { isSchemeTag } from "./lib/reviewTags";
 import { deleteTag, removeStack, renameStack, renameTag, setNotebookStack, stacksOf } from "./lib/organize";
 
@@ -196,7 +197,32 @@ export default function App() {
       return { ...d, notebooks, notebooksUpdatedAt: notebooks !== d.notebooks ? now : d.notebooksUpdatedAt, notes: [...fresh, ...notes] };
     });
     if (changed.length) bumpRev(changed);
+    void fillReviewThumbs(items.map((x) => x.b).filter((b) => !b.cover && !parseEmbed(b.link)));
     return created;
+  };
+
+  /**
+   * Links without a cover from Raindrop (often Vimeo and ordinary web pages): fetch a picture in the
+   * background and put it on the note's card and in the note list. Four at a time; failures are skipped.
+   */
+  const fillReviewThumbs = async (links: Bookmark[]) => {
+    const queue = [...links];
+    await new Promise((r) => setTimeout(r, 300)); // let the new notes land in the data first
+    const worker = async () => {
+      for (let b = queue.shift(); b; b = queue.shift()) {
+        const image = await fetchLinkThumb(b.link);
+        if (!image) continue;
+        const d = dataRef.current;
+        const nb = d?.notebooks.find((x) => x.name.trim().toLowerCase() === REVIEWED.toLowerCase());
+        const note = d && nb ? findReviewNote(d.notes, nb.id, b.id) : undefined;
+        if (!note) continue;
+        const content = withCardImage(note.content, image);
+        if (content === note.content || findThumb(content) !== image) continue;
+        updateNote(note.id, { content, thumb: note.thumb && !note.thumb.startsWith("http") ? note.thumb : image });
+        bumpRev([note.id]);
+      }
+    };
+    await Promise.all([worker(), worker(), worker(), worker()]);
   };
 
   const createReferencesNote = async (title: string, links: Bookmark[]) => {
