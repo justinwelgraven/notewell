@@ -95,7 +95,8 @@ User-facing docs, setup and build steps: **README.md**.
   `in-notewell`/`x/*`), 5★ = starred. Re-review updates the same note (empty description keeps its text). In Raindrop the
   bookmark gets the tags + `in-notewell` and moves to collection "Reviewed" (`ensureCollection`, POST collection — added to
   raindrop.rs). AAA/Read are no longer used. "Not for review" = tag only, no note, not moved. Review screen offers a
-  one-time "Add them as notes" for earlier-reviewed links without a note (`loadAllLinks`; not moved in Raindrop).
+  one-time "Add them as notes" for earlier-reviewed links without a note, plus every link in the old "AAA"
+  collection, reviewed or not (Justin, 2026-12-06) (`loadAllLinks` + `collectionNames`; not moved in Raindrop).
   Links without a Raindrop cover (often Vimeo / plain sites) get a picture in the background (`fillReviewThumbs`, 4 at a
   time): Vimeo oEmbed `thumbnail_url`, else `fetchLinkMeta` image → card `image` + note thumb (`withCardImage`).
 - Find references (`components/FindReferences.tsx`, `lib/findRefs.ts`): searches the **Reviewed notes** (`reviewedAsLinks`

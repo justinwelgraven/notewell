@@ -136,8 +136,12 @@ export default function ReviewLinks({
   const [toImport, setToImport] = useState<Bookmark[]>([]);
   useEffect(() => {
     let live = true;
-    loadAllLinks()
-      .then((all) => live && setToImport(all.filter((b) => isReviewed(b) && !isSetAside(b) && !hasReviewNote(b.id))))
+    // Also every link in the old "AAA" collection (Justin's picks, 2026-12-06), reviewed or not.
+    Promise.all([loadAllLinks(), collectionNames().catch(() => new Map<number, string>())])
+      .then(([all, names]) => {
+        const aaa = new Set([...names].filter(([, name]) => name.trim().toUpperCase() === "AAA").map(([id]) => id));
+        if (live) setToImport(all.filter((b) => (isReviewed(b) || aaa.has(b.collectionId)) && !isSetAside(b) && !hasReviewNote(b.id)));
+      })
       .catch(() => {});
     return () => {
       live = false;
@@ -153,7 +157,7 @@ export default function ReviewLinks({
     }));
     const n = onReviewed(items);
     setToImport([]);
-    onToast(`${n.toLocaleString()} reviewed link${n === 1 ? "" : "s"} added to the Reviewed notebook`);
+    onToast(`${n.toLocaleString()} link${n === 1 ? "" : "s"} added to the Reviewed notebook`);
   };
   const [merging, setMerging] = useState<{ keep: Bookmark; group: Bookmark[] } | null>(null);
   useEffect(() => {
@@ -516,8 +520,8 @@ ${noteLine}`.trim() : b.note });
       {toImport.length > 0 && (
         <div className="review-import">
           <span>
-            <strong>{toImport.length.toLocaleString()}</strong> link{toImport.length === 1 ? " you reviewed earlier isn't" : "s you reviewed earlier aren't"} in your Reviewed
-            notebook yet.
+            <strong>{toImport.length.toLocaleString()}</strong> link{toImport.length === 1 ? " you reviewed earlier (or saved in AAA) isn't" : "s you reviewed earlier (or saved in AAA) aren't"}{" "}
+            in your Reviewed notebook yet.
           </span>
           <button className="btn btn-primary btn-sm" onClick={importReviewed}>
             Add them as notes
