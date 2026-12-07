@@ -1330,14 +1330,15 @@ html[data-theme="dark"] .search-hit.is-current { background: #c07a00; box-shadow
 .note-body .toggle-block [data-type="detailsContent"] > :first-child { margin-top: 0.2em; }
 .note-body .toggle-block:not(.is-open) [data-type="detailsContent"] { display: none; }
 
-/* Phone (2026-12-05, Justin): every note in the list the same height — one title line, two snippet lines,
-   one meta line (tags that don't fit are cut, not wrapped). */
-.app.is-compact .nl-card-title { height: 1.35em; line-height: 1.35em; }
-.app.is-compact .nl-card-snippet { -webkit-line-clamp: 2; height: 2.9em; }
-.app.is-compact .nl-card-meta { flex-wrap: nowrap; overflow: hidden; height: 18px; line-height: 18px; white-space: nowrap; }
-.app.is-compact .nl-card-meta > * { flex-shrink: 0; }
-.app.is-compact .nl-card-tag { line-height: 16px; }
-.app.is-compact .nl-thumb { align-self: center; }
+/* Every note in the list the same height (phone 2026-12-05, desktop 2026-12-07, Justin): one title line, two snippet
+   lines, one meta line (tags that don't fit are cut, not wrapped). Desktop shows no tags in the list at all. */
+.nl-card-title { height: 1.35em; line-height: 1.35em; }
+.nl-card-snippet { -webkit-line-clamp: 2; height: 2.9em; }
+.nl-card-meta { flex-wrap: nowrap; overflow: hidden; height: 18px; line-height: 18px; white-space: nowrap; }
+.nl-card-meta > * { flex-shrink: 0; }
+.nl-card-tag { line-height: 16px; }
+.nl-thumb { align-self: center; }
+.app:not(.is-compact) .nl-card-tag { display: none; }
 
 /* Phone editor: tags as one small scrolling line; tap a tag to show its × */
 .app.is-compact .ep-footer { min-height: 0; padding-top: 5px; gap: 8px; }
