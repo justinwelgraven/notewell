@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { duoDisplay, extraReadings, heightReadings, layoutMode } from "../lib/viewport";
 import { isNativeIOS, isTauri } from "../lib/storage";
+import { nativeStatus } from "../lib/nativeShell";
 
 /**
  * Small "About / Screen info" block at the bottom of the settings menu: which build is running,
@@ -22,7 +23,7 @@ export default function ScreenInfo() {
       <div>Build {__BUILD__}</div>
       {!isTauri && (
         <div>
-          {isNativeIOS ? "iPhone app" : standalone ? "Home Screen app" : "Browser tab"} · {r.portrait ? "portrait" : "landscape"} · width {r.width}
+          {isNativeIOS ? `iPhone app (native frame: ${nativeStatus})` : standalone ? "Home Screen app" : "Browser tab"} · {r.portrait ? "portrait" : "landscape"} · width {r.width}
           <br />
           heights: app {app ? Math.round(app.height) : "?"} · inner {r.inner} · client {r.client} · visual {r.visual ?? "–"} · screen {x.screen}
           <br />

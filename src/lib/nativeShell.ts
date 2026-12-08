@@ -42,15 +42,21 @@ export interface NativeUpdate {
 
 export type NativeAction = { type: string; id?: string; text?: string; kind?: string };
 
+/** For Settings → bottom: "on", "not the iPhone app", or why the frame didn't start. */
+export let nativeStatus = "not the iPhone app";
+
 /** Starts the native frame; resolves true when it's showing (false: old app build without it, or not the iPhone app). */
 export async function startNative(onAction: (a: NativeAction) => void): Promise<boolean> {
   if (!isNativeIOS) return false;
+  nativeStatus = "starting…";
   try {
     const { invoke, addPluginListener } = await import("@tauri-apps/api/core");
     await addPluginListener<NativeAction>("notewell-native", "action", (a) => onAction(a));
     await invoke("plugin:notewell-native|start");
+    nativeStatus = "on";
     return true;
   } catch (e) {
+    nativeStatus = "failed: " + (e instanceof Error ? e.message : String(e));
     console.warn("Native frame not available", e);
     return false;
   }
