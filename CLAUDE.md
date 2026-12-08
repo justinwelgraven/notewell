@@ -181,6 +181,16 @@ User-facing docs, setup and build steps: **README.md**.
   Open note on a phone: top bar back · star · share · more; meta line under the title (notebook picker · "10h" · #tags);
   bottom bar checklist · Aa (shows the formatting toolbar) · attach (Picture / File / Audio / Web link) · tags (shows the
   tag row) · new note. Both bottom bars hide while the keyboard is open (KeyboardBar takes over).
+- **iPhone app via AltStore** (2026-12-08; no paid Apple account): `.github/workflows/ios.yml` builds an UNSIGNED Tauri iOS
+  app on macos-latest (`tauri ios init` + `tauri icon ios-icon.svg` + `tauri ios build --no-sign`; `gen/` is not committed)
+  and uploads `Notewell.ipa` + `altstore.json` (`scripts/altstore-source.mjs`) to release **`ios`** (pre-release, so the
+  desktop updater's "latest" is never it). Version 1.0.<run>. AltStore source:
+  https://github.com/justinwelgraven/notewell/releases/download/ios/altstore.json — AltStore signs with the free Apple ID and
+  refreshes every 7 days. The shell only hosts the page: `isNativeIOS` (storage.ts) makes `isTauri` false, so it runs exactly
+  like the web app (IndexedDB, fetch, Dropbox paste-code sign-in via `isHomeScreenApp`), no service worker / web update notice.
+  Rust: mobile `run()` = opener only; window/tray/quick-note code is `#[cfg(desktop)]`; keyring is a common dep (iOS Keychain).
+  Capabilities: `default.json` is desktop-only (`platforms`), `mobile.json` + `tauri.ios.conf.json` for iOS; CI deletes
+  default.json before the iOS build. "[no ios]" in a commit message skips it.
 ## Releasing
 - Git repo lives on the Windows PC only (`.git` is Dropbox-ignored). Commit + `git push` to `main` = release:
   GitHub Actions builds/signs Mac + Windows as `v0.1.<run>` (auto-update via `tauri-plugin-updater`, `latest.json` on GitHub releases),
