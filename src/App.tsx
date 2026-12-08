@@ -982,7 +982,8 @@ export default function App() {
       selected: selectedId ?? "",
       open,
       ...(sel ? { note: { id: sel.id, title: sel.title, starred: !!sel.starred, pinned: !!sel.pinned, trashed: sel.trashedAt !== null } } : { clearNote: true }),
-      status: dbx.connected ? syncLabel(syncUi) : `${live.length} notes`,
+      // Quiet when all is well ("synced just now" all the time was noise); shown while syncing / offline / failing.
+      status: dbx.connected && !/^Synced/.test(syncLabel(syncUi)) ? syncLabel(syncUi) : "",
       theme: getPrefs().theme,
     });
   });

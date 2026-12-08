@@ -319,8 +319,11 @@ struct NotesListView: View {
     .toolbar {
       ToolbarItemGroup(placement: .bottomBar) {
         Spacer()
-        Text(model.status).font(.footnote).foregroundStyle(.secondary)
-        Spacer()
+        // Only while there is something to say (syncing, offline, a problem): iOS draws a bubble around it.
+        if !model.status.isEmpty {
+          Text(model.status).font(.footnote).foregroundStyle(.secondary)
+          Spacer()
+        }
         Button {
           model.send("new", [:])
         } label: {
