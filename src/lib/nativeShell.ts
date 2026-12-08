@@ -35,13 +35,15 @@ export interface NativeUpdate {
   selected?: string;
   /** Show the note (iPhone: go to the note screen), e.g. after "New note". */
   open?: boolean;
-  note?: { id: string; title: string; starred: boolean; pinned: boolean; trashed: boolean };
+  note?: { id: string; title: string; starred: boolean; pinned: boolean; trashed: boolean; tags: string[] };
   clearNote?: boolean;
   status?: string;
   /** Notewell's theme setting: "system" | "light" | "dark" */
   theme?: string;
   /** Where the cursor is, for the native keyboard bar's menus (checkmarks, undo/redo enabled). */
   format?: NativeFormat;
+  /** For the native Settings screen. */
+  settings?: { checkedToBottom: boolean; waCopy: boolean; sync: string; dropbox: boolean; build: string };
 }
 
 export interface NativeFormat {
@@ -106,4 +108,28 @@ export function hapticNative(style: "light" | "selection" | "success" = "light")
   import("@tauri-apps/api/core")
     .then(({ invoke }) => invoke("plugin:notewell-native|haptic", { style }))
     .catch(() => {});
+}
+
+/**
+ * Note text follows iOS's text size (Settings → Display → Text Size): WebKit sizes `-apple-system-body` by it
+ * (17 px at the default size), so the ratio scales the note body (styles.css, --dyn-scale). Re-read when the app
+ * comes back, since the setting may have changed meanwhile.
+ */
+export function applyDynamicType() {
+  const read = () => {
+    const probe = document.createElement("span");
+    probe.style.font = "-apple-system-body";
+    probe.style.position = "absolute";
+    probe.style.visibility = "hidden";
+    probe.textContent = "x";
+    document.body.appendChild(probe);
+    const px = parseFloat(getComputedStyle(probe).fontSize) || 17;
+    probe.remove();
+    const scale = Math.min(1.6, Math.max(0.8, px / 17));
+    document.documentElement.style.setProperty("--dyn-scale", scale.toFixed(3));
+  };
+  read();
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") read();
+  });
 }

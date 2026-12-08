@@ -381,6 +381,16 @@ export default function EditorPane(p: Props) {
     const onCmd = (e: Event) => {
       const a = (e as CustomEvent<{ type: string }>).detail;
       if (a.type === "fmt") runFormat(editor, (a as { kind?: string }).kind ?? "");
+      else if (a.type === "files") {
+        try {
+          void insertPicked(editor, JSON.parse((a as { json?: string }).json ?? "[]") as PickedFile[]);
+        } catch {}
+      }
+      else if (a.type === "attachLink") setDialog("url");
+      else if (a.type === "setTags") {
+        const text = (a as { text?: string }).text ?? "";
+        p.onChange({ tags: text ? text.split("\n") : [] });
+      }
       else if (a.type === "checklist") editor.chain().focus().toggleTaskList().run();
       else if (a.type === "textStyle") setFmtOpen((o) => !o);
       else if (a.type === "attach") setAttachOpen(true);
@@ -412,6 +422,32 @@ export default function EditorPane(p: Props) {
       editor.off("transaction", send);
     };
   }, [editor, p.onCloseSide]);
+  // Touch: a quick tap on a link opens it straight away — the touch is consumed, so the editor doesn't take
+  // the focus first (which flashed the keyboard). A long press still gives the system's link menu.
+  useEffect(() => {
+    const el = paneRef.current;
+    if (!el) return;
+    let start: { x: number; y: number; t: number; href: string } | null = null;
+    const onStart = (e: TouchEvent) => {
+      const a = (e.target as Element).closest?.(".note-body a[href]") as HTMLAnchorElement | null;
+      const t = e.touches[0];
+      start = a && e.touches.length === 1 ? { x: t.clientX, y: t.clientY, t: Date.now(), href: a.href } : null;
+    };
+    const onEnd = (e: TouchEvent) => {
+      const s0 = start;
+      start = null;
+      const t = e.changedTouches[0];
+      if (!s0 || !t || Date.now() - s0.t > 450 || Math.hypot(t.clientX - s0.x, t.clientY - s0.y) > 10) return;
+      e.preventDefault();
+      void openExternal(s0.href);
+    };
+    el.addEventListener("touchstart", onStart, { passive: true });
+    el.addEventListener("touchend", onEnd, { passive: false });
+    return () => {
+      el.removeEventListener("touchstart", onStart);
+      el.removeEventListener("touchend", onEnd);
+    };
+  }, []);
   // iPhone app: a light tap when a checklist item is ticked.
   useEffect(() => {
     const el = paneRef.current;
@@ -889,4 +925,26 @@ function runFormat(editor: Editor, kind: string) {
     case "h3": return c().toggleHeading({ level: 3 }).run();
     case "body": return c().setParagraph().run();
   }
+}
+
+/** A file from the iPhone app's native pickers (photo library, camera, Files). */
+interface PickedFile {
+  name: string;
+  mime: string;
+  /** base64 */
+  data: string;
+}
+
+/** Adds picked files like dropped ones: pictures, audio clips, other files as attachments. */
+async function insertPicked(editor: Editor, picked: PickedFile[]) {
+  const files = picked.map((f) => {
+    const bytes = Uint8Array.from(atob(f.data), (c) => c.charCodeAt(0));
+    return new File([bytes], f.name, { type: f.mime });
+  });
+  const pictures = files.filter((f) => f.type.startsWith("image/"));
+  const audio = files.filter((f) => f.type.startsWith("audio/"));
+  const other = files.filter((f) => !f.type.startsWith("image/") && !f.type.startsWith("audio/"));
+  if (pictures.length) await insertImages(editor, pictures);
+  if (audio.length) await insertAudio(editor, audio);
+  if (other.length) await insertFiles(editor, other);
 }

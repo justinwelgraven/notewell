@@ -5,7 +5,8 @@ import { isNativeIOS, isTauri, loadData, onAppClose, openQuickNote, saveData } f
 import { listen } from "@tauri-apps/api/event";
 import { Resizer, useStoredNumber } from "./components/Resizer";
 import { docText, findThumb, relativeDate, seedData, uid } from "./lib/util";
-import { pushNative, startNative, type NativeAction, type NativePlace, type NativeRow } from "./lib/nativeShell";
+import { nativeThumb, onNativeThumbs } from "./lib/nativeThumbs";
+import { applyDynamicType, pushNative, startNative, type NativeAction, type NativePlace, type NativeRow } from "./lib/nativeShell";
 import Sidebar from "./components/Sidebar";
 import NoteList, { groupLabel } from "./components/NoteList";
 import EditorPane from "./components/EditorPane";
@@ -45,7 +46,7 @@ import { collectionNames, markInNotewell, type Bookmark } from "./lib/raindrop";
 import ErrorBoundary from "./components/ErrorBoundary";
 import { linkedNoteIds, setCurrentNoteForLinks, setNoteLinkSource } from "./editor/NoteLink";
 import { setRaindropNotesSource, useRaindropConnected } from "./lib/raindrop";
-import { getPrefs, setPrefs } from "./lib/prefs";
+import { getPrefs, setPrefs, usePrefs } from "./lib/prefs";
 import { isEmptySearch, matchesSearch, parseSearch } from "./lib/search";
 import { fillContent, fillPlaceholders, TEMPLATES, templatesNotebook, templatesOf } from "./lib/templates";
 import { fetchLinkThumb, findReviewNote, REVIEWED, reviewContent, reviewedAsLinks, reviewedNotebook, reviewNoteTags, withCardImage } from "./lib/reviewedNotes";
@@ -926,6 +927,7 @@ export default function App() {
       if (!live || !ok) return;
       document.documentElement.classList.add("native-shell");
       window.dispatchEvent(new Event("resize")); // drop the page's own side column / status strip room
+      applyDynamicType();
       setNativeShell(true);
       setMobilePane("editor");
     });
@@ -933,9 +935,52 @@ export default function App() {
       live = false;
     };
   }, []);
+  // iPhone app: reopen where you left off (the list you were in, and the note if it was open).
+  const restoredNative = useRef(false);
+  const nativeColumn = useRef<"list" | "detail">("list");
+  useEffect(() => {
+    if (!nativeShell || !data || restoredNative.current) return;
+    restoredNative.current = true;
+    try {
+      const last = JSON.parse(localStorage.getItem("notewell-native-last") || "null") as {
+        view?: View;
+        id?: string | null;
+        column?: "list" | "detail";
+      } | null;
+      if (!last) return;
+      const v = last.view;
+      const viewOk =
+        v &&
+        (v.kind !== "notebook" || data.notebooks.some((nb) => nb.id === v.id)) &&
+        (v.kind !== "tag" || allTags.includes(v.tag));
+      if (v && viewOk) setView(v);
+      const note = last.id ? data.notes.find((n) => n.id === last.id) : undefined;
+      if (note) {
+        // Only jump into the note if it was open; otherwise just keep it selected in the list.
+        nativeSelect.current = last.column !== "detail";
+        setSelectedId(note.id);
+      }
+    } catch {}
+  }, [nativeShell, data]);
+  useEffect(() => {
+    if (!nativeShell || !restoredNative.current) return;
+    try {
+      localStorage.setItem("notewell-native-last", JSON.stringify({ view, id: selectedId, column: nativeColumn.current }));
+    } catch {}
+  });
   const raindropOn = useRaindropConnected();
   // iPhone app: what the native frame shows, in three parts so each is only rebuilt / sent when it changes
   // (typing in a note changes the list rows, not the sidebar; rows wait until typing pauses).
+  const [thumbTick, setThumbTick] = useState(0);
+  useEffect(() => {
+    if (!nativeShell) return;
+    let t = 0;
+    onNativeThumbs(() => {
+      window.clearTimeout(t);
+      t = window.setTimeout(() => setThumbTick((n) => n + 1), 150);
+    });
+    return () => window.clearTimeout(t);
+  }, [nativeShell]);
   const nativeRows = useMemo((): NativeRow[] => {
     if (!nativeShell || !data) return [];
     const nbName = (id: string) => data.notebooks.find((n) => n.id === id)?.name ?? "";
@@ -943,14 +988,16 @@ export default function App() {
     return visibleNotes.slice(0, 600).map((n) => ({
       id: n.id,
       title: n.title.trim() || "Untitled",
-      snippet: n.text.replace(/\s+/g, " ").trim().slice(0, 200),
+      // Longer than the list's two lines: the long-press preview shows more of the note.
+      snippet: n.text.replace(/\s+/g, " ").trim().slice(0, 420),
       meta: [relativeDate(dateOf(n)), view.kind !== "notebook" ? nbName(n.notebookId) : ""].filter(Boolean).join(" · "),
       pinned: !!n.pinned && view.kind !== "trash",
       starred: !!n.starred,
-      thumb: n.thumb && /^https?:/.test(n.thumb) ? n.thumb : null,
+      thumb: nativeThumb(n.thumb),
       group: groupLabel(n, dateOf(n), now, sort, view.kind === "trash"),
     }));
-  }, [nativeShell, data, visibleNotes, sort, view, now]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [nativeShell, data, visibleNotes, sort, view, now, thumbTick]);
   const nativePlaces = useMemo((): NativePlace[] => {
     if (!nativeShell || !data) return [];
     const live = data.notes.filter((n) => n.trashedAt === null);
@@ -985,6 +1032,19 @@ export default function App() {
   useEffect(() => {
     if (nativeShell) pushNative({ places: nativePlaces });
   }, [nativeShell, nativePlaces]);
+  const prefsNow = usePrefs();
+  useEffect(() => {
+    if (!nativeShell) return;
+    pushNative({
+      settings: {
+        checkedToBottom: prefsNow.checkedToBottom,
+        waCopy: prefsNow.waCopy,
+        sync: syncLabel(syncUi),
+        dropbox: !!dbx.connected,
+        build: __BUILD__,
+      },
+    });
+  });
   useEffect(() => {
     if (!nativeShell || !data) return;
     const nbName = (id: string) => data.notebooks.find((n) => n.id === id)?.name ?? "";
@@ -1005,7 +1065,7 @@ export default function App() {
       selected: selectedId ?? "",
       open,
       // Always both keys, so this update keeps one shape (pushNative skips repeats per shape).
-      note: sel ? { id: sel.id, title: sel.title, starred: !!sel.starred, pinned: !!sel.pinned, trashed: sel.trashedAt !== null } : undefined,
+      note: sel ? { id: sel.id, title: sel.title, starred: !!sel.starred, pinned: !!sel.pinned, trashed: sel.trashedAt !== null, tags: sel.tags } : undefined,
       clearNote: !sel,
       // Quiet when all is well ("synced just now" all the time was noise); shown while syncing / offline / failing.
       status: dbx.connected && !/^Synced/.test(syncLabel(syncUi)) ? syncLabel(syncUi) : "",
@@ -1073,6 +1133,12 @@ export default function App() {
         break;
       case "settings":
         setDrawerOpen(true);
+        break;
+      case "column":
+        nativeColumn.current = a.text === "detail" ? "detail" : "list";
+        break;
+      case "pref":
+        if (a.kind === "checkedToBottom" || a.kind === "waCopy") setPrefs({ [a.kind]: a.text === "true" });
         break;
       case "theme":
         if (a.text === "light" || a.text === "dark" || a.text === "system") setPrefs({ theme: a.text });

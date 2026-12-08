@@ -84,6 +84,15 @@ let lastNativeTheme: string | null = null;
 export function applyTheme() {
   const dark = isDark();
   document.documentElement.dataset.theme = dark ? "dark" : "light";
+  // iPhone app: WebKit has been seen keeping the note text in the old theme's colour after a switch (unreadable);
+  // nudging the note's layer makes it repaint with the new colours.
+  if (isNativeIOS) {
+    requestAnimationFrame(() => {
+      const els = document.querySelectorAll<HTMLElement>(".ep-scroll");
+      els.forEach((el) => (el.style.opacity = "0.999"));
+      requestAnimationFrame(() => els.forEach((el) => (el.style.opacity = "")));
+    });
+  }
   const native = `${prefs.theme}:${dark}`;
   // iPhone app: the status bar's clock / icons follow the app's light or dark look.
   if (isNativeIOS && native !== lastNativeTheme) {

@@ -10,6 +10,8 @@ import Tauri
 import UIKit
 import WebKit
 import ObjectiveC
+import PhotosUI
+import UniformTypeIdentifiers
 
 // MARK: - What the page sends
 
@@ -38,6 +40,7 @@ struct NoteInfo: Decodable, Equatable {
   let starred: Bool
   let pinned: Bool
   let trashed: Bool
+  var tags: [String]? = nil
 }
 
 /// What the cursor is in (the page sends it while a note is being edited), for the keyboard bar's menus.
@@ -55,6 +58,15 @@ struct FormatState: Decodable, Equatable {
   var canRedo = false
   /// 0 = body text, 1–3 = heading level
   var heading = 0
+}
+
+/// Settings the native Settings screen shows (the rest stays in the page's settings: Dropbox, Raindrop, backups).
+struct SettingsState: Decodable, Equatable {
+  var checkedToBottom = false
+  var waCopy = true
+  var sync = ""
+  var dropbox = false
+  var build = ""
 }
 
 struct HapticArgs: Decodable {
@@ -78,6 +90,7 @@ struct UpdateArgs: Decodable {
   let status: String?
   let theme: String?
   let format: FormatState?
+  let settings: SettingsState?
 }
 
 // MARK: - Model
@@ -94,10 +107,15 @@ final class NativeModel: ObservableObject {
   /// "system" · "light" · "dark" (Notewell's own setting, shown in the sidebar's appearance menu)
   @Published var theme = "system"
   @Published var compactColumn: NavigationSplitViewColumn = .content
+  @Published var showTags = false
+  @Published var showSettings = false
+  @Published var settings = SettingsState()
   @Published var columns: NavigationSplitViewVisibility = .doubleColumn
   /// True while applying an update from the page, so the change isn't sent straight back.
   var fromPage = false
   var send: (String, JSObject) -> Void = { _, _ in }
+  /// Opens a native picker: "photos" · "camera" · "files" · "audio" · "link"
+  var attach: (String) -> Void = { _ in }
 
   var groups: [(String, [NoteRow])] {
     var out: [(String, [NoteRow])] = []
@@ -250,7 +268,7 @@ struct SidebarView: View {
       }
       ToolbarItem(placement: .primaryAction) {
         Button {
-          model.send("settings", [:])
+          model.showSettings = true
         } label: {
           Label("Settings", systemImage: "gearshape")
         }
@@ -259,6 +277,60 @@ struct SidebarView: View {
     .onChange(of: model.place) { value in
       if !model.fromPage, let value = value { model.send("place", ["id": value]) }
     }
+  }
+}
+
+/// A list thumbnail: the note's own picture arrives as a small data URL (made by the page), web images as https.
+struct ThumbView: View {
+  let thumb: String
+
+  var body: some View {
+    if thumb.hasPrefix("data:"), let image = ThumbView.decode(thumb) {
+      Image(uiImage: image).resizable().scaledToFill()
+    } else if let url = URL(string: thumb) {
+      AsyncImage(url: url) { image in
+        image.resizable().scaledToFill()
+      } placeholder: {
+        Color.secondary.opacity(0.15)
+      }
+    }
+  }
+
+  private static var cache: [String: UIImage] = [:]
+  static func decode(_ dataURL: String) -> UIImage? {
+    if let hit = cache[dataURL] { return hit }
+    guard let comma = dataURL.firstIndex(of: ","),
+      let data = Data(base64Encoded: String(dataURL[dataURL.index(after: comma)...])),
+      let image = UIImage(data: data)
+    else { return nil }
+    if cache.count > 400 { cache.removeAll() }
+    cache[dataURL] = image
+    return image
+  }
+}
+
+/// The long-press preview of a note in the list (like Notes): title, when, and the start of the text.
+struct NotePreview: View {
+  let row: NoteRow
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 10) {
+      Text(row.title).font(.title2.bold()).lineLimit(2)
+      Text(row.meta).font(.caption).foregroundStyle(.secondary)
+      if let thumb = row.thumb {
+        ThumbView(thumb: thumb)
+          .frame(maxWidth: .infinity, minHeight: 120, maxHeight: 160)
+          .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+      }
+      Text(row.snippet.isEmpty ? "No additional text" : row.snippet)
+        .font(.body)
+        .foregroundStyle(row.snippet.isEmpty ? .secondary : .primary)
+        .frame(maxWidth: .infinity, alignment: .leading)
+      Spacer(minLength: 0)
+    }
+    .padding(20)
+    .frame(width: 340, height: 420, alignment: .topLeading)
+    .background(noteBackground)
   }
 }
 
@@ -279,14 +351,10 @@ struct NoteRowView: View {
           .lineLimit(2, reservesSpace: true)
         Text(row.meta).font(.caption).foregroundStyle(.tertiary).lineLimit(1)
       }
-      if let thumb = row.thumb, let url = URL(string: thumb) {
-        AsyncImage(url: url) { image in
-          image.resizable().scaledToFill()
-        } placeholder: {
-          Color.secondary.opacity(0.15)
-        }
-        .frame(width: 56, height: 56)
-        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+      if let thumb = row.thumb {
+        ThumbView(thumb: thumb)
+          .frame(width: 56, height: 56)
+          .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
       }
     }
     .padding(.vertical, 2)
@@ -327,6 +395,12 @@ struct NotesListView: View {
               }
               .contextMenu {
                 Button {
+                  model.send("select", ["id": row.id])
+                  model.compactColumn = .detail
+                } label: {
+                  Label("Open", systemImage: "doc.text")
+                }
+                Button {
                   model.send("star", ["id": row.id])
                 } label: {
                   Label(row.starred ? "Remove from Shortcuts" : "Add to Shortcuts", systemImage: row.starred ? "star.slash" : "star")
@@ -346,6 +420,8 @@ struct NotesListView: View {
                 } label: {
                   Label("Move to Trash", systemImage: "trash")
                 }
+              } preview: {
+                NotePreview(row: row)
               }
           }
         }
@@ -465,15 +541,20 @@ struct EditorColumn: View {
               Label("Text Style", systemImage: "textformat")
             }
             Spacer()
-            // The page shows the attach menu itself: iOS only opens its file pickers after a tap in the page.
-            Button {
-              model.send("attach", [:])
+            Menu {
+              Button { model.attach("photos") } label: { Label("Photo Library", systemImage: "photo.on.rectangle") }
+              if Attacher.cameraAllowed {
+                Button { model.attach("camera") } label: { Label("Take Photo", systemImage: "camera") }
+              }
+              Button { model.attach("files") } label: { Label("Choose File", systemImage: "folder") }
+              Button { model.attach("audio") } label: { Label("Audio File", systemImage: "waveform") }
+              Button { model.attach("link") } label: { Label("Web Link", systemImage: "link") }
             } label: {
               Label("Attach", systemImage: "paperclip")
             }
             Spacer()
             Button {
-              model.send("tags", [:])
+              model.showTags = true
             } label: {
               Label("Tags", systemImage: "tag")
             }
@@ -507,6 +588,12 @@ struct NativeShell: View {
       split
     }
     .tint(notewellTeal)
+    .onChange(of: model.compactColumn) { column in
+      // The page remembers whether a note was open, to reopen it next time.
+      model.send("column", ["text": column == .detail ? "detail" : "list"])
+    }
+    .sheet(isPresented: $model.showTags) { TagSheet(model: model) }
+    .sheet(isPresented: $model.showSettings) { SettingsSheet(model: model) }
   }
 
   var split: some View {
@@ -520,6 +607,307 @@ struct NativeShell: View {
   }
 }
 
+// MARK: - Settings
+
+struct SettingsSheet: View {
+  @ObservedObject var model: NativeModel
+  @Environment(\.dismiss) private var dismiss
+
+  private func pref(_ key: String, _ on: Bool) -> Binding<Bool> {
+    Binding(
+      get: { key == "waCopy" ? model.settings.waCopy : model.settings.checkedToBottom },
+      set: { value in
+        if key == "waCopy" { model.settings.waCopy = value } else { model.settings.checkedToBottom = value }
+        model.send("pref", ["kind": key, "text": value ? "true" : "false"])
+      })
+  }
+
+  var body: some View {
+    NavigationStack {
+      Form {
+        Section("Appearance") {
+          Picker("Theme", selection: Binding(
+            get: { model.theme },
+            set: { value in
+              model.theme = value
+              model.send("theme", ["text": value])
+            })
+          ) {
+            Text("System").tag("system")
+            Text("Light").tag("light")
+            Text("Dark").tag("dark")
+          }
+          .pickerStyle(.segmented)
+        }
+        Section {
+          Toggle("Move Ticked Items to the Bottom", isOn: pref("checkedToBottom", model.settings.checkedToBottom))
+        } header: {
+          Text("Checklists")
+        } footer: {
+          Text("Unticking puts an item back where it was.")
+        }
+        Section {
+          Toggle("WhatsApp-Style Formatting", isOn: pref("waCopy", model.settings.waCopy))
+        } header: {
+          Text("Copying")
+        } footer: {
+          Text(verbatim: "Pastes *bold*, _italic_ and lists into chat apps.")
+        }
+        Section("Sync") {
+          LabeledContent("Dropbox", value: model.settings.dropbox ? "Connected" : "Not connected")
+          if model.settings.dropbox {
+            LabeledContent("Status", value: model.settings.sync)
+            Button("Sync Now") { model.send("sync", [:]) }
+          }
+        }
+        Section {
+          Button {
+            dismiss()
+            model.send("settings", [:])
+          } label: {
+            Label("Accounts, Backup & Export\u{2026}", systemImage: "ellipsis.circle")
+          }
+        } footer: {
+          Text("Dropbox sign-in, Raindrop.io, backups, export and restore.")
+        }
+        Section {
+          LabeledContent("Build", value: model.settings.build)
+        }
+      }
+      .navigationTitle("Settings")
+      .navigationBarTitleDisplayMode(.inline)
+      .toolbar {
+        ToolbarItem(placement: .confirmationAction) {
+          Button("Done") { dismiss() }
+        }
+      }
+    }
+    .tint(notewellTeal)
+  }
+}
+
+// MARK: - Tags
+
+/// The open note's tags as a sheet (like Reminders' tag picker): remove with ×, pick from all tags, or type a new one.
+struct TagSheet: View {
+  @ObservedObject var model: NativeModel
+  @Environment(\.dismiss) private var dismiss
+  @State private var query = ""
+
+  private var current: [String] { model.note?.tags ?? [] }
+  private var all: [String] { model.places.filter { $0.section == "Tags" }.map(\.name) }
+  private var typed: String { query.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: "#", with: "") }
+  private var canAdd: Bool {
+    !typed.isEmpty && !current.contains { $0.caseInsensitiveCompare(typed) == .orderedSame }
+  }
+  private var matches: [String] {
+    all.filter { t in !current.contains(t) && (typed.isEmpty || t.localizedCaseInsensitiveContains(typed)) }
+  }
+
+  var body: some View {
+    NavigationStack {
+      List {
+        if !current.isEmpty {
+          Section("On This Note") {
+            ForEach(current, id: \.self) { tag in
+              HStack {
+                Label(tag, systemImage: "tag.fill").foregroundStyle(.primary)
+                Spacer()
+                Button {
+                  set(current.filter { $0 != tag })
+                } label: {
+                  Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
+                }
+                .buttonStyle(.borderless)
+                .accessibilityLabel("Remove \(tag)")
+              }
+            }
+          }
+        }
+        if canAdd && !all.contains(where: { $0.caseInsensitiveCompare(typed) == .orderedSame }) {
+          Section {
+            Button {
+              add(typed)
+            } label: {
+              Label("Add \u{201C}\(typed)\u{201D}", systemImage: "plus.circle.fill")
+            }
+          }
+        }
+        if !matches.isEmpty {
+          Section(current.isEmpty ? "Tags" : "Add") {
+            ForEach(matches, id: \.self) { tag in
+              Button {
+                add(tag)
+              } label: {
+                Label(tag, systemImage: "tag")
+              }
+            }
+          }
+        }
+      }
+      .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Find or add a tag")
+      .onSubmit(of: .search) { if canAdd { add(typed) } }
+      .navigationTitle("Tags")
+      .navigationBarTitleDisplayMode(.inline)
+      .toolbar {
+        ToolbarItem(placement: .confirmationAction) {
+          Button("Done") { dismiss() }
+        }
+      }
+    }
+    .presentationDetents([.medium, .large])
+    .tint(notewellTeal)
+  }
+
+  private func add(_ tag: String) {
+    set(current + [tag])
+    query = ""
+  }
+
+  private func set(_ tags: [String]) {
+    UISelectionFeedbackGenerator().selectionChanged()
+    model.note?.tags = tags
+    model.send("setTags", ["text": tags.joined(separator: "\n")])
+  }
+}
+
+// MARK: - Attach (native pickers)
+
+/// Photo library, camera and Files, with iOS's own pickers. What's picked goes to the page as base64 (event "files"),
+/// which adds it exactly like a dropped / pasted file (pictures, audio clips, attachments). Photos become JPEG so
+/// every device can show them (Windows can't show HEIC).
+final class Attacher: NSObject, PHPickerViewControllerDelegate, UIImagePickerControllerDelegate,
+  UINavigationControllerDelegate, UIDocumentPickerDelegate
+{
+  var present: (UIViewController) -> Void = { _ in }
+  var deliver: ([[String: String]]) -> Void = { _ in }
+  var askLink: () -> Void = {}
+
+  static var cameraAllowed: Bool {
+    UIImagePickerController.isSourceTypeAvailable(.camera)
+      && Bundle.main.object(forInfoDictionaryKey: "NSCameraUsageDescription") != nil
+  }
+
+  func menuElements() -> [UIMenuElement] {
+    var items: [UIMenuElement] = [
+      UIAction(title: "Photo Library", image: UIImage(systemName: "photo.on.rectangle")) { [weak self] _ in self?.photos() }
+    ]
+    if Attacher.cameraAllowed {
+      items.append(UIAction(title: "Take Photo", image: UIImage(systemName: "camera")) { [weak self] _ in self?.camera() })
+    }
+    items.append(contentsOf: [
+      UIAction(title: "Choose File", image: UIImage(systemName: "folder")) { [weak self] _ in self?.files([.item]) },
+      UIAction(title: "Audio File", image: UIImage(systemName: "waveform")) { [weak self] _ in self?.files([.audio]) },
+      UIAction(title: "Web Link", image: UIImage(systemName: "link")) { [weak self] _ in self?.askLink() },
+    ])
+    return items
+  }
+
+  func run(_ kind: String) {
+    switch kind {
+    case "photos": photos()
+    case "camera": camera()
+    case "files": files([.item])
+    case "audio": files([.audio])
+    default: askLink()
+    }
+  }
+
+  func photos() {
+    var config = PHPickerConfiguration()
+    config.filter = .images
+    config.selectionLimit = 10
+    let picker = PHPickerViewController(configuration: config)
+    picker.delegate = self
+    present(picker)
+  }
+
+  func camera() {
+    guard Attacher.cameraAllowed else { return }
+    let picker = UIImagePickerController()
+    picker.sourceType = .camera
+    picker.delegate = self
+    present(picker)
+  }
+
+  func files(_ types: [UTType]) {
+    let picker = UIDocumentPickerViewController(forOpeningContentTypes: types, asCopy: true)
+    picker.allowsMultipleSelection = true
+    picker.delegate = self
+    present(picker)
+  }
+
+  private static func jpeg(_ image: UIImage, name: String) -> [String: String]? {
+    // At most 2560 px on the long side: plenty for a note, and keeps sync quick.
+    let longest = max(image.size.width, image.size.height)
+    var out = image
+    if longest > 2560 {
+      let scale = 2560 / longest
+      let size = CGSize(width: image.size.width * scale, height: image.size.height * scale)
+      out = UIGraphicsImageRenderer(size: size).image { _ in image.draw(in: CGRect(origin: .zero, size: size)) }
+    }
+    guard let data = out.jpegData(compressionQuality: 0.85) else { return nil }
+    return ["name": name, "mime": "image/jpeg", "data": data.base64EncodedString()]
+  }
+
+  func picker(_ picker: PHPickerViewController, didFinishPicking results: [PHPickerResult]) {
+    picker.dismiss(animated: true)
+    guard !results.isEmpty else { return }
+    let group = DispatchGroup()
+    var out = [[String: String]?](repeating: nil, count: results.count)
+    for (i, result) in results.enumerated() {
+      let provider = result.itemProvider
+      guard provider.canLoadObject(ofClass: UIImage.self) else { continue }
+      group.enter()
+      provider.loadObject(ofClass: UIImage.self) { object, _ in
+        var file: [String: String]? = nil
+        if let image = object as? UIImage {
+          let base = (provider.suggestedName ?? "Photo \(i + 1)")
+          file = Attacher.jpeg(image, name: base + ".jpg")
+        }
+        // Results come back on different threads: collect them on the main thread.
+        DispatchQueue.main.async {
+          out[i] = file
+          group.leave()
+        }
+      }
+    }
+    group.notify(queue: .main) { [weak self] in
+      let files = out.compactMap { $0 }
+      if !files.isEmpty { self?.deliver(files) }
+    }
+  }
+
+  func imagePickerController(_ picker: UIImagePickerController, didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey: Any]) {
+    picker.dismiss(animated: true)
+    guard let image = info[.originalImage] as? UIImage else { return }
+    DispatchQueue.global(qos: .userInitiated).async {
+      let stamp = ISO8601DateFormatter().string(from: Date()).prefix(19).replacingOccurrences(of: ":", with: ".")
+      if let file = Attacher.jpeg(image, name: "Photo \(stamp).jpg") {
+        DispatchQueue.main.async { self.deliver([file]) }
+      }
+    }
+  }
+
+  func imagePickerControllerDidCancel(_ picker: UIImagePickerController) {
+    picker.dismiss(animated: true)
+  }
+
+  func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
+    DispatchQueue.global(qos: .userInitiated).async {
+      var files: [[String: String]] = []
+      for url in urls {
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        guard let data = try? Data(contentsOf: url), data.count <= 25 * 1024 * 1024 else { continue }
+        let mime = UTType(filenameExtension: url.pathExtension)?.preferredMIMEType ?? "application/octet-stream"
+        files.append(["name": url.lastPathComponent, "mime": mime, "data": data.base64EncodedString()])
+      }
+      if !files.isEmpty { DispatchQueue.main.async { self.deliver(files) } }
+    }
+  }
+}
+
 // MARK: - Keyboard bar
 
 /// The formatting bar above the keyboard, as a system toolbar (like Notes): checklist, text style and list menus,
@@ -527,6 +915,7 @@ struct NativeShell: View {
 /// the keyboard (iPhone Duo, floating keyboard, hardware keyboard: all handled by iOS).
 final class KeyboardBar {
   weak var model: NativeModel?
+  weak var attacher: Attacher?
   weak var webview: WKWebView?
   var format = FormatState() { didSet { if format != oldValue { refresh() } } }
   private var checklistItem: UIBarButtonItem?
@@ -541,7 +930,7 @@ final class KeyboardBar {
     let view = UIView(frame: CGRect(x: 0, y: 0, width: 390, height: 48 + gap))
     view.autoresizingMask = [.flexibleWidth]
     view.backgroundColor = .clear
-    let bar = toolbar
+    let bar = self.toolbar
     bar.frame = CGRect(x: 0, y: 0, width: view.bounds.width, height: 48)
     bar.autoresizingMask = [.flexibleWidth]
     view.addSubview(bar)
@@ -621,7 +1010,7 @@ final class KeyboardBar {
       menu: UIMenu(children: [UIDeferredMenuElement.uncached { [weak self] done in done(self?.listMenu() ?? []) }]))
     let attach = UIBarButtonItem(
       title: "Attach", image: UIImage(systemName: "paperclip"),
-      primaryAction: UIAction(title: "Attach") { [weak self] _ in self?.model?.send("attach", [:]) })
+      menu: UIMenu(children: [UIDeferredMenuElement.uncached { [weak self] done in done(self?.attacher?.menuElements() ?? []) }]))
     let undo = button("arrow.uturn.backward", "Undo", "undo")
     let redo = button("arrow.uturn.forward", "Redo", "redo")
     let hide = UIBarButtonItem(
@@ -664,6 +1053,7 @@ final class KeyboardBar {
 class NotewellNativePlugin: Plugin {
   let model = NativeModel()
   let keyboardBar = KeyboardBar()
+  let attacher = Attacher()
   private let thump = UIImpactFeedbackGenerator(style: .light)
   weak var webview: WKWebView?
   var installed = false
@@ -741,6 +1131,7 @@ class NotewellNativePlugin: Plugin {
     if let status = a.status { model.status = status }
     if let theme = a.theme, model.theme != theme { model.theme = theme }
     if let format = a.format { keyboardBar.format = format }
+    if let settings = a.settings, model.settings != settings { model.settings = settings }
     if a.clearNote == true {
       model.note = nil
     } else if let note = a.note {
@@ -772,7 +1163,22 @@ class NotewellNativePlugin: Plugin {
     manager.viewController = controller
     keyboardBar.model = model
     keyboardBar.webview = webview
+    keyboardBar.attacher = attacher
     keyboardBar.install()
+    attacher.present = { [weak self] picker in
+      guard var top = self?.manager.viewController else { return }
+      while let presented = top.presentedViewController { top = presented }
+      top.present(picker, animated: true)
+    }
+    attacher.deliver = { [weak self] files in
+      // As JSON text: one plain string through the bridge, however many files.
+      guard let data = try? JSONSerialization.data(withJSONObject: files),
+        let json = String(data: data, encoding: .utf8)
+      else { return }
+      self?.trigger("action", data: ["type": "files", "json": json])
+    }
+    attacher.askLink = { [weak self] in self?.trigger("action", data: ["type": "attachLink"]) }
+    model.attach = { [weak self] kind in self?.attacher.run(kind) }
     installed = true
     return true
   }

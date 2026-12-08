@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Merged by Tauri into the iPhone app's Info.plist. The camera / microphone texts are what iOS shows when asking. -->
+<plist version="1.0">
+<dict>
+  <key>NSCameraUsageDescription</key>
+  <string>Notewell uses the camera to add photos to your notes.</string>
+  <key>NSMicrophoneUsageDescription</key>
+  <string>Notewell uses the microphone to record audio clips in your notes.</string>
+</dict>
+</plist>

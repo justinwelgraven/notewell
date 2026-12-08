@@ -229,6 +229,14 @@ User-facing docs, setup and build steps: **README.md**.
   plugin in the iPhone app; YouTube goes through player.html there too (Error 153). Settings → bottom shows
   "native frame: on / failed: …".
   CI: a commit message containing the skip-iOS marker skips the build — don't write it in messages that only mention it.
+  Native extras (2026-12-08 batch): pickers in Swift (`Attacher`: photo library → JPEG ≤2560 px, camera, Files, audio
+  files, web link) → action "files" with JSON text → EditorPane `insertPicked` (same insert paths as drop/paste);
+  camera/mic texts in `src-tauri/Info.ios.plist` (merged by Tauri; Camera only offered when the key exists).
+  Tag sheet (`TagSheet`, action "setTags"), Settings sheet (`SettingsSheet`: theme, checklists, copying, sync; the page
+  drawer for Dropbox/Raindrop/backups), long-press note preview (`NotePreview`), list thumbnails for the note's own
+  pictures (`lib/nativeThumbs.ts`, 120 px JPEG data URLs), reopen last list/note (localStorage `notewell-native-last`,
+  action "column"), note text follows iOS text size (`applyDynamicType`, --dyn-scale), tap on a link opens it
+  (touchend, no editor focus).
 ## Releasing
 - Git repo lives on the Windows PC only (`.git` is Dropbox-ignored). Commit + `git push` to `main` = release:
   GitHub Actions builds/signs Mac + Windows as `v0.1.<run>` (auto-update via `tauri-plugin-updater`, `latest.json` on GitHub releases),
