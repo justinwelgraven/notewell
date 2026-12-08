@@ -124,7 +124,15 @@ export default function App() {
   const showRail = medium && railWide && !nativeShell;
   // Long-press / right-click menu on a note in the list.
   const [noteMenu, setNoteMenu] = useState<{ id: string; at: { x: number; y: number } | null } | null>(null);
-  const [mobilePane, setMobilePane] = useState<"list" | "editor">("list");
+  const [mobilePane, setMobilePaneState] = useState<"list" | "editor">("list");
+  // iPhone app: a note is only opened on screen when something asked to show it (tap, new note, note link, quick
+  // switcher, reminder, widget) — those all switch the phone layout to the note. Selection changes on their own
+  // (switching views, unstarring in Shortcuts, a note leaving the list) never open a note.
+  const nativeOpen = useRef(false);
+  const setMobilePane = useCallback((pane: "list" | "editor") => {
+    if (pane === "editor") nativeOpen.current = true;
+    setMobilePaneState(pane);
+  }, []);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const dataRef = useRef<AppData | null>(null);
   dataRef.current = data;
@@ -507,6 +515,8 @@ export default function App() {
   // Keep a valid selection when the list changes.
   useEffect(() => {
     if (!data) return;
+    // iPhone app, note on screen: keep showing it even if it just left this list (unstarred in Shortcuts, …).
+    if (nativeShell && nativeColumn.current === "detail" && selectedId && data.notes.some((n) => n.id === selectedId)) return;
     if (!selectedId || !visibleNotes.some((n) => n.id === selectedId)) {
       setSelectedId(visibleNotes[0]?.id ?? null);
     }
@@ -918,8 +928,6 @@ export default function App() {
 
   // ---- iPhone app: native frame (src/lib/nativeShell.ts, src-tauri/native-ios) ----
   const nativeAction = useRef<(a: NativeAction) => void>(() => {});
-  const nativeSelect = useRef(false);
-  const lastNativeSelected = useRef<string | null>(null);
   useEffect(() => {
     if (!isNativeIOS) return;
     let live = true;
@@ -930,6 +938,7 @@ export default function App() {
       applyDynamicType();
       setNativeShell(true);
       setMobilePane("editor");
+      nativeOpen.current = false; // the layout switch only — not a request to open a note
     });
     return () => {
       live = false;
@@ -957,7 +966,7 @@ export default function App() {
       const note = last.id ? data.notes.find((n) => n.id === last.id) : undefined;
       if (note) {
         // Only jump into the note if it was open; otherwise just keep it selected in the list.
-        nativeSelect.current = last.column !== "detail";
+        nativeOpen.current = last.column === "detail";
         setSelectedId(note.id);
       }
     } catch {}
@@ -1077,10 +1086,8 @@ export default function App() {
     const place =
       view.kind === "shortcuts" ? "starred" : view.kind === "notebook" ? `nb:${view.id}` : view.kind === "tag" ? `tag:${view.tag}` : view.kind;
     const sel = data.notes.find((n) => n.id === selectedId) ?? null;
-    const changed = selectedId !== lastNativeSelected.current;
-    const open = changed && !!selectedId && !nativeSelect.current;
-    lastNativeSelected.current = selectedId;
-    nativeSelect.current = false;
+    const open = !!selectedId && nativeOpen.current;
+    nativeOpen.current = false;
     // A note opened from here (new note, quick switcher) must be in the list right away, not after the pause.
     if (open) pushNative({ rows: nativeRows });
     const title =
@@ -1104,7 +1111,6 @@ export default function App() {
       case "select":
         if (id && id !== selectedId) {
           window.dispatchEvent(new Event("notewell:flush-editor"));
-          nativeSelect.current = true;
           setSelectedId(id);
         }
         break;
