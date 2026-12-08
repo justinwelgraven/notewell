@@ -22,7 +22,7 @@ concurrency:
 jobs:
   ios:
     if: ${{ !contains(github.event.head_commit.message, '[no ios]') }}
-    runs-on: macos-latest
+    runs-on: xcode-27 # Xcode 27 + iOS 27 SDK: iPhone Duo support (side toolbars) comes with it
     steps:
       - uses: actions/checkout@v4
 

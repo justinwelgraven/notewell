@@ -432,23 +432,13 @@ struct NativeShell: View {
     .tint(notewellTeal)
   }
 
-  @ViewBuilder var split: some View {
-    if #available(iOS 17.0, *) {
-      NavigationSplitView(columnVisibility: $model.columns, preferredCompactColumn: $model.compactColumn) {
-        SidebarView(model: model)
-      } content: {
-        NotesListView(model: model)
-      } detail: {
-        EditorColumn(model: model, host: host)
-      }
-    } else {
-      NavigationSplitView(columnVisibility: $model.columns) {
-        SidebarView(model: model)
-      } content: {
-        NotesListView(model: model)
-      } detail: {
-        EditorColumn(model: model, host: host)
-      }
+  var split: some View {
+    NavigationSplitView(columnVisibility: $model.columns, preferredCompactColumn: $model.compactColumn) {
+      SidebarView(model: model)
+    } content: {
+      NotesListView(model: model)
+    } detail: {
+      EditorColumn(model: model, host: host)
     }
   }
 }

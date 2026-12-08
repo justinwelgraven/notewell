@@ -31,7 +31,7 @@ const source = {
           date: new Date().toISOString(),
           size: statSync(ipa).size,
           downloadURL: `${base}/Notewell.ipa`,
-          minOSVersion: "16.0",
+          minOSVersion: "17.0",
           localizedDescription: `Build ${version}`,
         },
       ],

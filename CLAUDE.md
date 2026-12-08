@@ -182,7 +182,7 @@ User-facing docs, setup and build steps: **README.md**.
   bottom bar checklist · Aa (shows the formatting toolbar) · attach (Picture / File / Audio / Web link) · tags (shows the
   tag row) · new note. Both bottom bars hide while the keyboard is open (KeyboardBar takes over).
 - **iPhone app via AltStore** (2026-12-08; no paid Apple account): `.github/workflows/ios.yml` builds an UNSIGNED Tauri iOS
-  app on macos-latest (`tauri ios init` + `tauri icon ios-icon.svg` + `tauri ios build --no-sign`; `gen/` is not committed)
+  app on the `xcode-27` runner (Xcode 27 / iOS 27 SDK — needed for iPhone Duo; macos-latest only had iOS 26.5) (`tauri ios init` + `tauri icon ios-icon.svg` + `tauri ios build --no-sign`; `gen/` is not committed)
   and uploads `Notewell.ipa` + `altstore.json` (`scripts/altstore-source.mjs`) to release **`ios`** (pre-release, so the
   desktop updater's "latest" is never it). Version 1.0.<run>. AltStore source:
   https://github.com/justinwelgraven/notewell/releases/download/ios/altstore.json — AltStore signs with the free Apple ID and
@@ -203,6 +203,17 @@ User-facing docs, setup and build steps: **README.md**.
   the desktop "wide" layout. iPhone app extras (`src-tauri/src/ios.rs`): WKContentView `inputAccessoryView` → nil
   (no iOS ↑ ↓ ✓ bar), no page bounce, `ios_set_theme` (status bar follows the app theme; `html.native-ios` hides the
   scrim). Tested only with emulated screen sizes in Chromium, not on a real Duo.
+- **Native iPhone frame** (2026-12-08, Justin chose "native frame, web editor"): `src-tauri/native-ios` = Tauri iOS plugin
+  `notewell-native` (Swift, `ios/Sources/NotewellNativePlugin.swift`): on `start` it replaces the window's root with a
+  SwiftUI `NavigationSplitView` — native sidebar (places/notebooks/tags/tools), inset-grouped note list (sections,
+  swipe + context menus, `.searchable`, pull to sync, bottom bar with status + compose) and system toolbars around the
+  page, which only shows the open note (`html.native-shell` hides the page's bars). iOS lays the toolbars out itself
+  (iPhone Duo: on the side). The web view is kept in the window (1×1 "keeper") when the editor column isn't shown, so
+  it keeps running. Page ⇄ frame: `src/lib/nativeShell.ts` — App pushes rows/places/selection (`pushNative`, deduped)
+  and handles actions (select, place, tool, search, new, star, pin, trash, restore, duplicate, template, reminder,
+  history, sync, settings); editor actions (checklist, textStyle, attach, tags, share) go to EditorPane via
+  `notewell:native-cmd`. Attach opens the page's own menu (file pickers need a tap in the page); share uses the native
+  share sheet (`share` command). Requires iOS 17. Settings = the page's sidebar drawer.
 ## Releasing
 - Git repo lives on the Windows PC only (`.git` is Dropbox-ignored). Commit + `git push` to `main` = release:
   GitHub Actions builds/signs Mac + Windows as `v0.1.<run>` (auto-update via `tauri-plugin-updater`, `latest.json` on GitHub releases),
