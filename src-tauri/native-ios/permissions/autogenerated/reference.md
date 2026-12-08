@@ -6,6 +6,8 @@ The page may start the native frame and send it the note list.
 
 - `allow-start`
 - `allow-update`
+- `allow-share`
+- `allow-listeners`
 
 ## Permission Table
 
@@ -15,6 +17,32 @@ The page may start the native frame and send it the note list.
 <th>Description</th>
 </tr>
 
+
+<tr>
+<td>
+
+`notewell-native:allow-share`
+
+</td>
+<td>
+
+Enables the share command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`notewell-native:deny-share`
+
+</td>
+<td>
+
+Denies the share command without any pre-configured scope.
+
+</td>
+</tr>
 
 <tr>
 <td>
@@ -64,6 +92,19 @@ Enables the update command without any pre-configured scope.
 <td>
 
 Denies the update command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`notewell-native:allow-listeners`
+
+</td>
+<td>
+
+Lets the page receive the native frame's tap events.
 
 </td>
 </tr>
