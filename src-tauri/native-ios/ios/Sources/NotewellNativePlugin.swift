@@ -126,6 +126,15 @@ final class NativeModel: ObservableObject {
 
 let notewellTeal = Color(red: 0.06, green: 0.54, blue: 0.53)
 
+/// The note page's background (styles.css: light #ffffff, dark #151517), so everything around the note — the toolbar
+/// column on iPhone Duo, the strips above/below, behind the keyboard's corners — reads as one surface.
+let noteBackgroundUI = UIColor { traits in
+  traits.userInterfaceStyle == .dark
+    ? UIColor(red: 0x15 / 255.0, green: 0x15 / 255.0, blue: 0x17 / 255.0, alpha: 1)
+    : .white
+}
+let noteBackground = Color(uiColor: noteBackgroundUI)
+
 // MARK: - The page, hosted in SwiftUI
 
 /// Owns the web view. When the editor column isn't on screen (iPhone showing the list), the web view waits in a
@@ -386,6 +395,8 @@ struct EditorColumn: View {
 
   var body: some View {
     EditorView(host: host)
+      .background(noteBackground.ignoresSafeArea())
+      .toolbarBackground(noteBackground, for: .navigationBar, .bottomBar)
       // Edge to edge top and bottom (the page pads itself with the safe-area insets); the side with the
       // toolbar column (iPhone Duo) stays clear.
       .ignoresSafeArea(.container, edges: .vertical)
@@ -524,6 +535,18 @@ final class KeyboardBar {
   private let tick = UISelectionFeedbackGenerator()
 
   lazy var toolbar: UIToolbar = build()
+  /// The accessory view: the toolbar with breathing room below it, so its buttons don't sit on the keyboard.
+  lazy var accessory: UIView = {
+    let gap: CGFloat = 10
+    let view = UIView(frame: CGRect(x: 0, y: 0, width: 390, height: 48 + gap))
+    view.autoresizingMask = [.flexibleWidth]
+    view.backgroundColor = .clear
+    let bar = toolbar
+    bar.frame = CGRect(x: 0, y: 0, width: view.bounds.width, height: 48)
+    bar.autoresizingMask = [.flexibleWidth]
+    view.addSubview(bar)
+    return view
+  }()
 
   private func send(_ kind: String) {
     tick.selectionChanged()
@@ -585,6 +608,9 @@ final class KeyboardBar {
     let bar = UIToolbar(frame: CGRect(x: 0, y: 0, width: 390, height: 44))
     bar.autoresizingMask = [.flexibleWidth]
     bar.tintColor = UIColor(red: 0.06, green: 0.54, blue: 0.53, alpha: 1)
+    // No bar of its own: just the buttons, floating over the note (the gap below shows the note, not a strip).
+    bar.setBackgroundImage(UIImage(), forToolbarPosition: .any, barMetrics: .default)
+    bar.setShadowImage(UIImage(), forToolbarPosition: .any)
 
     let checklist = button("checklist", "Checklist", "task")
     let style = UIBarButtonItem(
@@ -624,7 +650,7 @@ final class KeyboardBar {
       let content = webview.scrollView.subviews.first(where: { String(describing: type(of: $0)).hasPrefix("WKContent") }),
       let cls = object_getClass(content)
     else { return }
-    let bar = toolbar
+    let bar = accessory
     let block: @convention(block) (AnyObject) -> UIView? = { _ in bar }
     let imp = imp_implementationWithBlock(unsafeBitCast(block, to: AnyObject.self))
     // Replace on the content view's own class only (never on UIResponder: other text fields keep theirs).
@@ -739,6 +765,8 @@ class NotewellNativePlugin: Plugin {
     guard let window = window else { return false }
     let host = WebHost(webview: webview)
     let controller = UIHostingController(rootView: NativeShell(model: model, host: host))
+    controller.view.backgroundColor = noteBackgroundUI
+    window.backgroundColor = noteBackgroundUI
     previousRoot = window.rootViewController
     window.rootViewController = controller
     manager.viewController = controller
