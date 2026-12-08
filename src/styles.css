@@ -956,11 +956,12 @@ html.keyboard-open .app.is-compact .kb-bar { padding-left: calc(6px + env(safe-a
    html.side-status comes from src/lib/viewport.ts. Like a sideways iPhone's side safe area: the note
    list keeps a clear column on the right, and the note's top bars keep their buttons out of it. */
 html.side-status { --side-w: 84px; }
-html.side-status .app.is-phone .nl-title,
-html.side-status .app.is-phone .nl-subbar,
-html.side-status .app.is-phone .nl-card,
+html.side-status .app.is-phone .nl-header.is-touch,
 html.side-status .app.is-phone .ep-topbar,
 html.side-status .app.is-phone .toolbar { padding-right: var(--side-w); }
+/* The note's title and its notebook / time / tags line sit right where the strip is. */
+html.side-status .app.is-phone .ep-title,
+html.side-status .app.is-phone .ep-meta { padding-right: calc(var(--side-w) - 18px); }
 
 /* ---- Sync status + pull-to-sync in the note list ---- */
 .nl-count { display: flex; align-items: center; gap: 10px; min-width: 0; }
@@ -1398,7 +1399,7 @@ html[data-theme="dark"] .search-hit.is-current { background: #c07a00; box-shadow
 .app.is-compact .nl-group .nl-thumb { width: 60px; height: 60px; }
 .app.is-compact .nl-group .nl-card.is-selected { background: var(--green-soft); box-shadow: none; }
 .app.is-phone .nl-group .nl-card.is-selected { background: none; }
-.app.is-phone .ep-topbar .dropdown .ep-icon-btn { color: var(--green); }
+.app.is-compact .ep-topbar .dropdown .ep-icon-btn { color: var(--green); }
 .nl-bottombar {
   flex-shrink: 0; display: flex; align-items: center; justify-content: space-between;
   min-height: 49px; padding: 2px 8px env(safe-area-inset-bottom) calc(8px + env(safe-area-inset-left));
@@ -1412,15 +1413,15 @@ html.keyboard-open .nl-bottombar { display: none; }
 
 /* Open note on a phone: slim top bar (back · star · share · more), meta line under the title,
    bottom bar (checklist · text style · attach · tags · new note). Toolbar and tag row open from it. */
-.app.is-phone .ep-topbar .ep-icon-btn { color: var(--green); }
-.app.is-phone .ep-topbar .ep-icon-btn.is-starred { color: var(--star); }
+.app.is-compact .ep-topbar .ep-icon-btn { color: var(--green); }
+.app.is-compact .ep-topbar .ep-icon-btn.is-starred { color: var(--star); }
 .app.is-phone .ep-title { font-size: 28px; line-height: 34px; }
 .ep-meta { display: flex; align-items: center; gap: 6px; margin: -6px 0 16px; font-size: 13px; color: var(--text-3); white-space: nowrap; overflow: hidden; }
 .ep-meta .dropdown { display: flex; min-width: 0; }
 .ep-meta-nb { display: inline-flex; align-items: center; gap: 4px; height: 28px; color: var(--text-2); font-size: 13px; min-width: 0; }
 .ep-meta-nb span { overflow: hidden; text-overflow: ellipsis; }
 .ep-meta-tags { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--text-2); font-size: 13px; height: 28px; }
-.ep-footer.is-collapsed { display: none; }
+.app .ep-footer.is-collapsed { display: none; }
 .ep-bottombar {
   position: relative; flex-shrink: 0; display: flex; align-items: center; justify-content: space-around;
   min-height: 49px; padding: 2px 8px env(safe-area-inset-bottom);
@@ -1437,3 +1438,34 @@ html.keyboard-open .nl-bottombar { display: none; }
 .ep-attach button:active { background: var(--hover); }
 .ep-attach .icon { color: var(--green); }
 html.keyboard-open .ep-bottombar { display: none; }
+
+/* ===== iPhone app (native shell, html.native-ios) and iPhone Duo tuning (2026-12-08) ===== */
+/* The status bar's clock/icons follow the app theme natively (ios_set_theme), so no dark strip behind them. */
+html.native-ios .status-scrim { display: none; }
+html.native-ios, html.native-ios body { overscroll-behavior: none; -webkit-text-size-adjust: 100%; }
+html.native-ios { -webkit-tap-highlight-color: transparent; }
+/* Buttons and bars don't start a text selection / callout on a long press (the note text still does). */
+html.native-ios button, html.native-ios .nl-bottombar, html.native-ios .ep-bottombar,
+html.native-ios .nl-navrow, html.native-ios .ep-topbar, html.native-ios .kb-bar {
+  -webkit-touch-callout: none; -webkit-user-select: none; user-select: none;
+}
+/* Folded sideways: keep everything clear of the rounded corners / sensor housing on BOTH sides. */
+.app.is-compact .nl-header.is-touch { padding-right: calc(16px + env(safe-area-inset-right)); }
+.nl-section { padding-right: calc(16px + env(safe-area-inset-right)); }
+.nl-bottombar { padding-right: calc(8px + env(safe-area-inset-right)); }
+.ep-bottombar { padding-left: calc(8px + env(safe-area-inset-left)); padding-right: calc(8px + env(safe-area-inset-right)); }
+.app.is-phone .ep-doc { padding-right: calc(18px + env(safe-area-inset-right)); }
+/* Folded sideways the screen is short: a smaller large title and tighter list so more notes fit. */
+@media (orientation: landscape) and (max-height: 500px) {
+  .nl-large { font-size: 28px; line-height: 34px; margin-bottom: 6px; }
+  .nl-group-label { padding-top: 12px; }
+  .app.is-phone .ep-title { font-size: 24px; line-height: 30px; }
+}
+/* Unfolded (list + note): a roomier list, the note in a centred reading column at the same text size as on
+   a phone (16), bigger title. The hinge rule (viewport-segment) above still wins on a folding screen. */
+.app.is-tablet .notelist { width: clamp(300px, 36%, 400px); }
+.app.is-tablet .ep-doc { max-width: 760px; margin: 0 auto; padding: 28px calc(40px + env(safe-area-inset-right)) 96px 40px; }
+.app.is-tablet .ep-title { font-size: 30px; line-height: 36px; }
+.app.is-tablet .note-body { font-size: 16px; }
+.app.is-tablet .ep-topbar { padding-right: calc(14px + env(safe-area-inset-right)); }
+.app.is-tablet .ep-footer { padding-right: calc(20px + env(safe-area-inset-right)); padding-bottom: calc(8px + env(safe-area-inset-bottom)); }

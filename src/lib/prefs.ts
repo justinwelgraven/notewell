@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from "react";
-import { isTauri } from "./storage";
+import { isNativeIOS, isTauri } from "./storage";
 
 export type Theme = "light" | "dark" | "system";
 
@@ -85,6 +85,13 @@ export function applyTheme() {
   const dark = isDark();
   document.documentElement.dataset.theme = dark ? "dark" : "light";
   const native = `${prefs.theme}:${dark}`;
+  // iPhone app: the status bar's clock / icons follow the app's light or dark look.
+  if (isNativeIOS && native !== lastNativeTheme) {
+    lastNativeTheme = native;
+    import("@tauri-apps/api/core")
+      .then(({ invoke }) => invoke("ios_set_theme", { dark }))
+      .catch(() => {});
+  }
   if (isTauri && native !== lastNativeTheme) {
     lastNativeTheme = native;
     import("@tauri-apps/api/window")

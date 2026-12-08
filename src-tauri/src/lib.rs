@@ -1,5 +1,7 @@
 mod dropbox;
 mod files;
+#[cfg(target_os = "ios")]
+mod ios;
 mod raindrop;
 mod spell;
 
@@ -441,10 +443,16 @@ const QUICK_LABEL: &str = "Ctrl+Alt+N";
 #[cfg(mobile)]
 #[tauri::mobile_entry_point]
 pub fn run() {
-    tauri::Builder::default()
-        .plugin(tauri_plugin_opener::init())
-        .run(tauri::generate_context!())
-        .expect("error while running Notewell");
+    let builder = tauri::Builder::default().plugin(tauri_plugin_opener::init());
+    #[cfg(target_os = "ios")]
+    let builder = builder.invoke_handler(tauri::generate_handler![ios::ios_set_theme]).setup(|app| {
+        ios::hide_keyboard_accessory();
+        if let Some(w) = app.get_webview_window("main") {
+            ios::calm_webview(&w);
+        }
+        Ok(())
+    });
+    builder.run(tauri::generate_context!()).expect("error while running Notewell");
 }
 
 #[cfg(desktop)]

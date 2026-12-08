@@ -292,7 +292,8 @@ export function layoutMode(): LayoutMode {
   const touch = matchMedia("(pointer: coarse)").matches;
   if (w < 600) return "phone";
   if (touch && !isPortrait() && w < 900) return "phone";
-  if (w < 1100) return "tablet";
+  // Touch screens never get the desktop layout (small mouse-sized targets): unfolded iPhone Duo / iPad wide.
+  if (w < 1100 || touch) return "tablet";
   return "wide";
 }
 

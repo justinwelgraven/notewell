@@ -6,6 +6,9 @@ import ErrorBoundary from "./components/ErrorBoundary";
 import { isNativeIOS, isQuickWindow, isTauri } from "./lib/storage";
 import { trackVisibleViewport } from "./lib/viewport";
 
+// iPhone app: styles that differ from the Safari / Home Screen version (status bar, bounce, …).
+if (isNativeIOS) document.documentElement.classList.add("native-ios");
+
 // Web version: keep the app sized to the visible screen (iPhone keyboard, rotation, folding).
 if (!isTauri) trackVisibleViewport();
 

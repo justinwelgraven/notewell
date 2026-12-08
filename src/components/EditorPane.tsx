@@ -66,8 +66,10 @@ interface Props {
   onOpenNote: (id: string) => void;
   /** Set when this is the second note shown side by side (desktop): closes it. */
   onCloseSide?: () => void;
-  /** Phone: "new note" button in the bottom bar. */
+  /** Touch layouts (phone, unfolded): "new note" button in the bottom bar. */
   onNewNote?: () => void;
+  /** Touch layouts (phone, unfolded): Apple-style note screen (meta line, bottom bar, toolbar behind "Aa"). */
+  touchUi?: boolean;
 }
 
 export default function EditorPane(p: Props) {
@@ -363,8 +365,8 @@ export default function EditorPane(p: Props) {
 
   const { showOutline } = usePrefs();
   const [armedTag, setArmedTag] = useState<string | null>(null);
-  // Phone (Apple-style, 2026-12-08): formatting toolbar, tag row and attach menu open from the bottom bar.
-  const phone = !!p.onBack;
+  // Touch layouts (Apple-style, 2026-12-08): formatting toolbar, tag row and attach menu open from the bottom bar.
+  const touch = !!p.touchUi && !p.onCloseSide;
   const [fmtOpen, setFmtOpen] = useState(false);
   const [tagsOpen, setTagsOpen] = useState(false);
   const [attachOpen, setAttachOpen] = useState(false);
@@ -432,7 +434,7 @@ export default function EditorPane(p: Props) {
               <Icon name={p.focusMode ? "collapse" : "expand"} size={16} />
             </button>
           )}
-          {!phone && notebookPicker("ep-notebook")}
+          {!touch && notebookPicker("ep-notebook")}
         </div>
         <div className="ep-topbar-right">
           <span className={`ep-save ep-save-${p.saveState}`}>
@@ -455,7 +457,7 @@ export default function EditorPane(p: Props) {
               <Icon name="star" size={17} filled={note.starred} />
             </button>
           )}
-          {phone && editor && !trashed && (
+          {touch && editor && !trashed && (
             <button
               className="ep-icon-btn"
               title="Share"
@@ -548,7 +550,7 @@ export default function EditorPane(p: Props) {
           <button className="btn btn-danger btn-sm" onClick={p.onDeleteForever}>Delete permanently</button>
         </div>
       ) : (
-        editor && (!phone || fmtOpen) && <Toolbar editor={editor} onLink={() => setDialog("link")} onInsertUrl={() => setDialog("url")} onInsertImage={pickImages} onInsertAudio={pickAudio} onInsertFile={pickFiles} />
+        editor && (!touch || fmtOpen) && <Toolbar editor={editor} onLink={() => setDialog("link")} onInsertUrl={() => setDialog("url")} onInsertImage={pickImages} onInsertAudio={pickAudio} onInsertFile={pickFiles} />
       )}
       <input
         ref={imageInput}
@@ -617,7 +619,7 @@ export default function EditorPane(p: Props) {
               }
             }}
           />
-          {phone && (
+          {touch && (
             <div className="ep-meta">
               {notebookPicker("ep-meta-nb")}
               <span aria-hidden="true">·</span>
@@ -650,7 +652,7 @@ export default function EditorPane(p: Props) {
       </div>
 
       {editor && !trashed && <KeyboardBar editor={editor} onInsertImage={pickImages} />}
-      <footer className={`ep-footer${phone && !tagsOpen ? " is-collapsed" : ""}`}>
+      <footer className={`ep-footer${touch && !tagsOpen ? " is-collapsed" : ""}`}>
         <div className="ep-tags">
           <Icon name="tag" size={15} />
           {note.tags.map((t) => (
@@ -702,7 +704,7 @@ export default function EditorPane(p: Props) {
           <span className="ep-edited-short">{shortAgo(note.updatedAt)}</span>
         </span>
       </footer>
-      {phone && editor && !trashed && (
+      {touch && editor && !trashed && (
         <div className="ep-bottombar">
           {attachOpen && (
             <div className="ep-attach" role="menu">

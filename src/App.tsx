@@ -1057,7 +1057,8 @@ export default function App() {
             onReminder={() => setReminderFor(selected.id)}
             onHistory={dbx.connected ? () => setHistoryFor(selected.id) : undefined}
             onBack={narrow ? () => setMobilePane("list") : undefined}
-            onNewNote={narrow ? createNote : undefined}
+            onNewNote={compact ? createNote : undefined}
+            touchUi={compact}
             note={selected}
             notebooks={[...data.notebooks].sort((a, b) => a.name.localeCompare(b.name))}
             allTags={allTags}
