@@ -1,0 +1,6 @@
+# The page listens to the native frame's "action" event (addPluginListener), which goes through these two
+# built-in plugin commands. Without them the frame can't start ("registerListener not allowed by ACL").
+[[permission]]
+identifier = "allow-listeners"
+description = "Lets the page receive the native frame's tap events."
+commands.allow = ["registerListener", "remove_listener"]
