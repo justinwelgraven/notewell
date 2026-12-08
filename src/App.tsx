@@ -1067,6 +1067,13 @@ export default function App() {
   useEffect(() => {
     if (nativeShell) pushNative({ places: nativePlaces });
   }, [nativeShell, nativePlaces]);
+  // iPhone app: notices ("Moved to Trash · Undo") are shown by the native frame (the page may be hidden).
+  useEffect(() => {
+    if (!nativeShell) return;
+    pushNative({
+      toast: { text: toast?.text ?? "", action: toast?.undo ? (toast.actionLabel ?? "Undo") : "", key: Date.now() },
+    });
+  }, [nativeShell, toast]);
   const prefsNow = usePrefs();
   useEffect(() => {
     if (!nativeShell) return;
@@ -1168,6 +1175,13 @@ export default function App() {
         break;
       case "column":
         nativeColumn.current = a.text === "detail" ? "detail" : "list";
+        break;
+      case "toastAction":
+        toast?.undo?.();
+        setToast(null);
+        break;
+      case "toastDismiss":
+        setToast(null);
         break;
       case "pref":
         if (a.kind === "checkedToBottom" || a.kind === "waCopy") setPrefs({ [a.kind]: a.text === "true" });

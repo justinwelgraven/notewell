@@ -47,6 +47,8 @@ export interface NativeUpdate {
   /** Open the list's search field; `at` makes each request unique (pushNative skips repeats). */
   focusSearch?: boolean;
   at?: number;
+  /** A notice for the native banner; empty text hides it. */
+  toast?: { text: string; action: string; key: number };
 }
 
 export interface NativeFormat {

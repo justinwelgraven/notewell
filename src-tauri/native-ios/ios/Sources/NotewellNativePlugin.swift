@@ -20,10 +20,17 @@ struct NoteRow: Decodable, Identifiable, Hashable {
   let title: String
   let snippet: String
   let meta: String
-  let pinned: Bool
-  let starred: Bool
+  var pinned: Bool
+  var starred: Bool
   let thumb: String?
   let group: String
+}
+
+/// A short notice at the bottom ("Moved to Trash" + Undo). `key` is new for every notice.
+struct ToastInfo: Decodable, Equatable {
+  let text: String
+  let action: String
+  let key: Double
 }
 
 struct Place: Decodable, Identifiable, Hashable {
@@ -95,6 +102,8 @@ struct UpdateArgs: Decodable {
   let settings: SettingsState?
   /// Open the note list's search field (quick action / widget "Search").
   let focusSearch: Bool?
+  /// A notice to show (empty text = none).
+  let toast: ToastInfo?
 }
 
 // MARK: - Model
@@ -115,6 +124,22 @@ final class NativeModel: ObservableObject {
   @Published var showSettings = false
   /// The list's search field is active (a "Search" quick action / widget opens it).
   @Published var searching = false
+  @Published var toast: ToastInfo? = nil
+
+  /// Swipe / menu actions change the row at once (with animation), instead of waiting for the page's next list.
+  func act(_ type: String, _ id: String) {
+    withAnimation(.snappy) {
+      if let i = rows.firstIndex(where: { $0.id == id }) {
+        switch type {
+        case "trash": rows.remove(at: i)
+        case "star": rows[i].starred.toggle()
+        case "pin": rows[i].pinned.toggle()
+        default: break
+        }
+      }
+    }
+    send(type, ["id": id])
+  }
   @Published var settings = SettingsState()
   @Published var columns: NavigationSplitViewVisibility = .doubleColumn
   /// True while applying an update from the page, so the change isn't sent straight back.
@@ -399,7 +424,7 @@ struct NotesListView: View {
               // Like Notes: swipe right to pin, swipe left to delete (a full swipe does it at once).
               .swipeActions(edge: .leading, allowsFullSwipe: true) {
                 Button {
-                  model.send("pin", ["id": row.id])
+                  model.act("pin", row.id)
                 } label: {
                   Label(row.pinned ? "Unpin" : "Pin", systemImage: row.pinned ? "pin.slash.fill" : "pin.fill")
                 }
@@ -407,12 +432,12 @@ struct NotesListView: View {
               }
               .swipeActions(edge: .trailing, allowsFullSwipe: true) {
                 Button(role: .destructive) {
-                  model.send("trash", ["id": row.id])
+                  model.act("trash", row.id)
                 } label: {
                   Label("Delete", systemImage: "trash.fill")
                 }
                 Button {
-                  model.send("star", ["id": row.id])
+                  model.act("star", row.id)
                 } label: {
                   Label(row.starred ? "Unstar" : "Star", systemImage: row.starred ? "star.slash.fill" : "star.fill")
                 }
@@ -426,12 +451,12 @@ struct NotesListView: View {
                   Label("Open", systemImage: "doc.text")
                 }
                 Button {
-                  model.send("star", ["id": row.id])
+                  model.act("star", row.id)
                 } label: {
                   Label(row.starred ? "Remove from Shortcuts" : "Add to Shortcuts", systemImage: row.starred ? "star.slash" : "star")
                 }
                 Button {
-                  model.send("pin", ["id": row.id])
+                  model.act("pin", row.id)
                 } label: {
                   Label(row.pinned ? "Unpin" : "Pin to Top", systemImage: row.pinned ? "pin.slash" : "pin")
                 }
@@ -441,7 +466,7 @@ struct NotesListView: View {
                   Label("Duplicate", systemImage: "plus.square.on.square")
                 }
                 Button(role: .destructive) {
-                  model.send("trash", ["id": row.id])
+                  model.act("trash", row.id)
                 } label: {
                   Label("Move to Trash", systemImage: "trash")
                 }
@@ -621,6 +646,12 @@ struct NativeShell: View {
       // The page remembers whether a note was open, to reopen it next time.
       model.send("column", ["text": column == .detail ? "detail" : "list"])
     }
+    .overlay(alignment: .bottom) {
+      if let toast = model.toast {
+        ToastView(model: model, toast: toast)
+          .transition(.move(edge: .bottom).combined(with: .opacity))
+      }
+    }
     .sheet(isPresented: $model.showTags) { TagSheet(model: model) }
     .sheet(isPresented: $model.showSettings) { SettingsSheet(model: model) }
   }
@@ -632,6 +663,45 @@ struct NativeShell: View {
       NotesListView(model: model)
     } detail: {
       EditorColumn(model: model, host: host)
+    }
+  }
+}
+
+// MARK: - Notice
+
+/// "Moved to Trash · Undo" as a floating banner over the native views (the page's own notice would be drawn in the
+/// hidden web view while the list is showing). Goes away after 4 seconds or on Undo.
+struct ToastView: View {
+  @ObservedObject var model: NativeModel
+  let toast: ToastInfo
+
+  var body: some View {
+    HStack(spacing: 14) {
+      Text(toast.text)
+        .font(.subheadline)
+        .lineLimit(2)
+        .fixedSize(horizontal: false, vertical: true)
+      if !toast.action.isEmpty {
+        Button(toast.action) {
+          model.send("toastAction", [:])
+          withAnimation(.snappy) { model.toast = nil }
+        }
+        .font(.subheadline.weight(.semibold))
+        .foregroundStyle(.primary)
+      }
+    }
+    .padding(.horizontal, 18)
+    .padding(.vertical, 13)
+    .background(.regularMaterial, in: Capsule())
+    .shadow(color: .black.opacity(0.18), radius: 12, y: 4)
+    .padding(.horizontal, 20)
+    .padding(.bottom, 64)
+    .task(id: toast.key) {
+      try? await Task.sleep(nanoseconds: 4_000_000_000)
+      if model.toast?.key == toast.key {
+        withAnimation(.snappy) { model.toast = nil }
+        model.send("toastDismiss", [:])
+      }
     }
   }
 }
@@ -1187,6 +1257,9 @@ class NotewellNativePlugin: Plugin {
     if let theme = a.theme, model.theme != theme { model.theme = theme }
     if let format = a.format { keyboardBar.format = format }
     if let settings = a.settings, model.settings != settings { model.settings = settings }
+    if let toast = a.toast {
+      withAnimation(.snappy) { model.toast = toast.text.isEmpty ? nil : toast }
+    }
     if a.focusSearch == true {
       model.compactColumn = .content
       DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { self.model.searching = true }
