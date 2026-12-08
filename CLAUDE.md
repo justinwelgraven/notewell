@@ -183,7 +183,10 @@ User-facing docs, setup and build steps: **README.md**.
   tag row) · new note. Both bottom bars hide while the keyboard is open (KeyboardBar takes over).
 - **iPhone app via AltStore** (2026-12-08; no paid Apple account): `.github/workflows/ios.yml` builds an UNSIGNED Tauri iOS
   app on the `xcode-27` runner ONLY (Justin, 2026-12-08: "only use xcode 27 machines" — never fall back to macos-latest,
-  which only had the iOS 26.5 SDK; the iPhone Duo side toolbars need iOS 27. Queues for this runner can be long) (`tauri ios init` + `tauri icon ios-icon.svg` + `tauri ios build --no-sign`; `gen/` is not committed)
+  which only had the iOS 26.5 SDK; the iPhone Duo side toolbars need iOS 27). GitHub's xcode-27 machines are often busy
+  (jobs cancelled after 15 min "not acquired"), so the job runs on Justin's MacBook as a self-hosted runner
+  (labels self-hosted, macOS, xcode-27; setup docs/mac-build-runner.md). Run workflow → runner "github" = hosted backup.
+  The "Pick Xcode 27" step sets DEVELOPER_DIR (no sudo) and fails when the machine has no Xcode 27 (`tauri ios init` + `tauri icon ios-icon.svg` + `tauri ios build --no-sign`; `gen/` is not committed)
   and uploads `Notewell.ipa` + `altstore.json` (`scripts/altstore-source.mjs`) to release **`ios`** (pre-release, so the
   desktop updater's "latest" is never it). Version 1.0.<run>. AltStore source:
   https://github.com/justinwelgraven/notewell/releases/download/ios/altstore.json — AltStore signs with the free Apple ID and

@@ -4,6 +4,11 @@
 # free Apple account and refreshes it every 7 days. Add the source once in AltStore → Sources → +:
 #   https://github.com/justinwelgraven/notewell/releases/download/ios/altstore.json
 # "[no ios]" in the commit message skips this build.
+#
+# Where it builds (Justin, 2026-12-08: Xcode 27 machines only): Justin's own MacBook, registered as a
+# self-hosted runner with the label "xcode-27" (setup: docs/mac-build-runner.md), so builds don't wait for
+# GitHub's Macs. Backup: Actions → "iPhone app (AltStore)" → Run workflow → runner "github" uses GitHub's
+# hosted xcode-27 image instead.
 name: iPhone app (AltStore)
 
 on:
@@ -11,6 +16,12 @@ on:
     branches: [main, ios-app] # ios-app: TEMPORARY while testing the Duo work
     paths-ignore: ["**.md", "web/**", "release/**"]
   workflow_dispatch:
+    inputs:
+      runner:
+        description: "Build on: mac (your own MacBook) or github (GitHub's Xcode 27 machines)"
+        default: mac
+        type: choice
+        options: [mac, github]
 
 permissions:
   contents: write
@@ -22,7 +33,8 @@ concurrency:
 jobs:
   ios:
     if: ${{ !contains(github.event.head_commit.message, '[no ios]') }}
-    runs-on: xcode-27 # Xcode 27 + iOS 27 SDK: iPhone Duo support (side toolbars) comes with it
+    # Xcode 27 + iOS 27 SDK: iPhone Duo support (side toolbars) comes with it.
+    runs-on: ${{ github.event.inputs.runner == 'github' && 'xcode-27' || fromJSON('["self-hosted", "macOS", "xcode-27"]') }}
     steps:
       - uses: actions/checkout@v4
 
@@ -47,17 +59,24 @@ jobs:
 
       # The desktop capability names desktop-only plugins (updater, process): leave it out of this build.
       # The newest Xcode on the runner (iPhone Duo's side toolbars need the newest iOS SDK).
-      - name: Pick Xcode
+      # Newest Xcode 27 on the machine, chosen through DEVELOPER_DIR (no sudo, so it also works on the MacBook).
+      # Stops the build if there is no Xcode 27: only Xcode 27 builds are wanted.
+      - name: Pick Xcode 27
         run: |
-          ls -d /Applications/Xcode*.app || true
-          X=$(ls -d /Applications/Xcode_*.app 2>/dev/null | grep -vi beta | sort -V | tail -n 1)
-          if [ -n "$X" ]; then sudo xcode-select -s "$X/Contents/Developer"; fi
-          xcodebuild -version
-          xcodebuild -showsdks | grep -i ios || true
+          FOUND=""
+          for X in $(ls -d /Applications/Xcode*.app 2>/dev/null | sort -V -r); do
+            V=$(DEVELOPER_DIR="$X/Contents/Developer" xcodebuild -version 2>/dev/null | head -n 1 | awk '{print $2}')
+            case "$V" in 27*) FOUND="$X"; break ;; esac
+          done
+          if [ -z "$FOUND" ]; then echo "::error::No Xcode 27 on this machine"; ls -d /Applications/Xcode*.app || true; exit 1; fi
+          echo "DEVELOPER_DIR=$FOUND/Contents/Developer" >> "$GITHUB_ENV"
+          DEVELOPER_DIR="$FOUND/Contents/Developer" xcodebuild -version
+          DEVELOPER_DIR="$FOUND/Contents/Developer" xcodebuild -showsdks | grep -i ios || true
 
       - name: Generate the Xcode project
         run: |
-          brew list xcodegen >/dev/null 2>&1 || brew install xcodegen
+          export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
+          command -v xcodegen >/dev/null 2>&1 || brew install xcodegen
           rm src-tauri/capabilities/default.json
           npx tauri ios init --ci
           npx tauri icon ios-icon.svg
@@ -76,6 +95,8 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
+          command -v gh >/dev/null 2>&1 || brew install gh
           if ! gh release view ios >/dev/null 2>&1; then
             gh release create ios --prerelease --latest=false --title "Notewell for iPhone (AltStore)" \
               --notes "Unsigned iPhone build for AltStore. In AltStore: Sources → + → https://github.com/${{ github.repository }}/releases/download/ios/altstore.json"
