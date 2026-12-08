@@ -20,10 +20,12 @@ if [ -z "$XCODE" ]; then
 fi
 export DEVELOPER_DIR="$XCODE/Contents/Developer"
 xcodebuild -runFirstLaunch >/dev/null 2>&1 || true
-if ! xcodebuild -showsdks 2>/dev/null | grep -q 'iphoneos27'; then
-  say "Downloading the iOS 27 platform (a few GB)"
+# Tauri needs the iOS (simulator) runtime too, not only the SDK that ships inside Xcode.
+if ! xcrun simctl list runtimes 2>/dev/null | grep -q '^iOS 27'; then
+  say "Downloading the iOS 27 platform (a few GB, takes a while)"
   xcodebuild -downloadPlatform iOS
 fi
+xcrun simctl list runtimes | grep '^iOS' || { echo "iOS platform still missing"; exit 1; }
 
 say "Homebrew"
 if ! command -v brew >/dev/null; then
