@@ -113,6 +113,8 @@ final class NativeModel: ObservableObject {
   @Published var columns: NavigationSplitViewVisibility = .doubleColumn
   /// True while applying an update from the page, so the change isn't sent straight back.
   var fromPage = false
+  /// iPhone width (one column at a time): there, selecting a list row IS opening the note.
+  var isCompact = true
   var send: (String, JSObject) -> Void = { _, _ in }
   /// Opens a native picker: "photos" · "camera" · "files" · "audio" · "link"
   var attach: (String) -> Void = { _ in }
@@ -581,6 +583,7 @@ struct EditorColumn: View {
 struct NativeShell: View {
   @ObservedObject var model: NativeModel
   let host: WebHost
+  @Environment(\.horizontalSizeClass) private var sizeClass
 
   var body: some View {
     ZStack(alignment: .topLeading) {
@@ -588,6 +591,8 @@ struct NativeShell: View {
       split
     }
     .tint(notewellTeal)
+    .onAppear { model.isCompact = sizeClass != .regular }
+    .onChange(of: sizeClass) { value in model.isCompact = value != .regular }
     .onChange(of: model.compactColumn) { column in
       // The page remembers whether a note was open, to reopen it next time.
       model.send("column", ["text": column == .detail ? "detail" : "list"])
@@ -1139,8 +1144,12 @@ class NotewellNativePlugin: Plugin {
     }
     if let selected = a.selected {
       let value: String? = selected.isEmpty ? nil : selected
-      if model.selected != value { model.selected = value }
-      if a.open == true, value != nil { model.compactColumn = .detail }
+      let opening = a.open == true && value != nil
+      // One column at a time (iPhone): a selected row means the note is shown, so the page's selection only applies
+      // when it asks to open a note (or clears it). Otherwise every page update (sync status, a thumbnail, …) after
+      // swiping back re-selected the note and iOS opened it again.
+      if (!model.isCompact || opening || value == nil), model.selected != value { model.selected = value }
+      if opening { model.compactColumn = .detail }
     }
     DispatchQueue.main.async { self.model.fromPage = false }
   }
