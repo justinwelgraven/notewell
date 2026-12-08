@@ -6,7 +6,7 @@
 # "[no ios]" in the commit message skips this build.
 #
 # Where it builds (Justin, 2026-12-08: Xcode 27 machines only): Justin's own MacBook, registered as a
-# self-hosted runner with the label "xcode-27" (setup: docs/mac-build-runner.md), so builds don't wait for
+# self-hosted runner with the label "xcode-27" (setup: scripts/mac-runner-setup.sh, docs/mac-build-runner.md), so builds don't wait for
 # GitHub's Macs. Backup: Actions → "iPhone app (AltStore)" → Run workflow → runner "github" uses GitHub's
 # hosted xcode-27 image instead.
 name: iPhone app (AltStore)
