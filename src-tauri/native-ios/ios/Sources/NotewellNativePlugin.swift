@@ -146,7 +146,8 @@ final class NativeModel: ObservableObject {
   }
 }
 
-let notewellTeal = Color(red: 0.06, green: 0.54, blue: 0.53)
+/// Accent of the native frame: the text colour (Justin, 2026-12-08: no green accents in the iPhone app's controls).
+let notewellTeal = Color.primary
 
 /// The note page's background (styles.css: light #ffffff, dark #151517), so everything around the note — the toolbar
 /// column on iPhone Duo, the strips above/below, behind the keyboard's corners — reads as one surface.
@@ -359,7 +360,7 @@ struct NoteRowView: View {
     HStack(alignment: .center, spacing: 12) {
       VStack(alignment: .leading, spacing: 2) {
         HStack(spacing: 4) {
-          if row.pinned { Image(systemName: "pin.fill").font(.caption2).foregroundStyle(notewellTeal) }
+          if row.pinned { Image(systemName: "pin.fill").font(.caption2).foregroundStyle(.secondary) }
           if row.starred { Image(systemName: "star.fill").font(.caption2).foregroundStyle(.yellow) }
           Text(row.title).font(.headline).lineLimit(1)
         }
@@ -1195,6 +1196,8 @@ class NotewellNativePlugin: Plugin {
     let controller = UIHostingController(rootView: NativeShell(model: model, host: host))
     controller.view.backgroundColor = noteBackgroundUI
     window.backgroundColor = noteBackgroundUI
+    // UIKit parts (menus, pickers, share sheet, toolbar buttons) follow the window's tint: text colour, not teal.
+    window.tintColor = .label
     previousRoot = window.rootViewController
     window.rootViewController = controller
     manager.viewController = controller
