@@ -3,7 +3,7 @@ import type { AppData, Note, View } from "../types";
 import { isMac, kbd, QUICK_NOTE_KEYS } from "../lib/keys";
 import { Icon } from "./Icon";
 import { Dropdown, MenuItem } from "./Menu";
-import { setPrefs, usePrefs, type Theme } from "../lib/prefs";
+import { isDark, setPrefs, usePrefs, type Theme } from "../lib/prefs";
 import { quitApp } from "../lib/storage";
 import { relativeDate } from "../lib/util";
 import ScreenInfo from "./ScreenInfo";
@@ -45,9 +45,9 @@ interface Props {
 }
 
 const THEMES: { value: Theme; label: string; colors: [string, string] }[] = [
-  { value: "light", label: "Light", colors: ["#1a1a1a", "#ffffff"] },
-  { value: "dark", label: "Dark", colors: ["#121212", "#212121"] },
-  { value: "system", label: "System", colors: ["#1a1a1a", "linear-gradient(135deg, #ffffff 50%, #212121 50%)"] },
+  { value: "light", label: "Light", colors: ["#eeefee", "#ffffff"] },
+  { value: "dark", label: "Dark", colors: ["#262629", "#151517"] },
+  { value: "system", label: "System", colors: ["#eeefee", "linear-gradient(135deg, #ffffff 50%, #151517 50%)"] },
 ];
 
 export function syncLabel(sync: SyncUi): string {
@@ -576,16 +576,35 @@ export default function Sidebar(p: Props) {
           {trashCount > 0 && <span className="sb-count">{trashCount}</span>}
         </button>
       </nav>
-      {p.sync?.dropbox.connected && (
-        <button
-          className={`sb-sync sb-sync-${p.sync.status?.state ?? "syncing"}`}
-          onClick={p.sync.syncNow}
-          title={p.sync.status?.message ?? "Click to sync now"}
-        >
-          <Icon name={p.sync.status?.state === "offline" || p.sync.status?.state === "error" ? "cloudOff" : "cloud"} size={14} />
-          <span>{syncLabel(p.sync)}</span>
-        </button>
-      )}
+      <div className="sb-foot">
+        {p.sync?.dropbox.connected && (
+          <button
+            className={`sb-sync sb-sync-${p.sync.status?.state ?? "syncing"}`}
+            onClick={p.sync.syncNow}
+            title={p.sync.status?.message ?? "Click to sync now"}
+          >
+            <Icon name={p.sync.status?.state === "offline" || p.sync.status?.state === "error" ? "cloudOff" : "cloud"} size={14} />
+            <span>{syncLabel(p.sync)}</span>
+          </button>
+        )}
+        <ThemeToggle />
+      </div>
     </aside>
+  );
+}
+
+/** Light ⇄ dark in one click (Settings → Theme still offers "System"). */
+function ThemeToggle() {
+  usePrefs();
+  const dark = isDark();
+  return (
+    <button
+      className="sb-theme"
+      title={dark ? "Switch to light mode" : "Switch to dark mode"}
+      aria-label={dark ? "Switch to light mode" : "Switch to dark mode"}
+      onClick={() => setPrefs({ theme: dark ? "light" : "dark" })}
+    >
+      <Icon name={dark ? "sun" : "moon"} size={16} />
+    </button>
   );
 }

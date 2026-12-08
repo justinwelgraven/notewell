@@ -169,6 +169,12 @@ User-facing docs, setup and build steps: **README.md**.
   - Share (`lib/share.ts`, note ⋯ → Share): share sheet (text), copy as text, email (mailto, body cut at 1800 chars), save as a
     stand-alone .html page (pictures inlined, cards → links, attachments named only). No hosted "public link" (would need
     Dropbox `sharing.write` scope + re-sign-in, and Dropbox shows .html as a download, not a page).
+- Look (2026-12-08, from the design canvas "Notewell — interface concept"; Evernote layout + Apple HIG calm): accent = logo
+  teal (`--green` keeps its name: light #0d7c78, dark #1a9a93); three layers — light: sidebar #eeefee · list #f7f7f6 ·
+  note #fff; dark: sidebar #262629 · list #1e1e21 · note #151517 (darkest, so the note stands out). Sidebar is LIGHT in
+  light mode now: use `--sb-strong` / `--sb-active-text` / `--sb-hover-2`, never hard-coded #fff in sidebar/rail CSS.
+  Selected note = soft teal + 3px teal bar. Type: list titles 14, snippets 13, meta 12, note title 28/700, body 16.
+  Light/dark toggle = sun/moon button in the sidebar footer (`ThemeToggle`, sets light/dark; Settings → Theme keeps System).
 ## Releasing
 - Git repo lives on the Windows PC only (`.git` is Dropbox-ignored). Commit + `git push` to `main` = release:
   GitHub Actions builds/signs Mac + Windows as `v0.1.<run>` (auto-update via `tauri-plugin-updater`, `latest.json` on GitHub releases),
