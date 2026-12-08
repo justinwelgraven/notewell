@@ -38,6 +38,8 @@ export interface NativeUpdate {
   note?: { id: string; title: string; starred: boolean; pinned: boolean; trashed: boolean };
   clearNote?: boolean;
   status?: string;
+  /** Notewell's theme setting: "system" | "light" | "dark" */
+  theme?: string;
 }
 
 export type NativeAction = { type: string; id?: string; text?: string; kind?: string };

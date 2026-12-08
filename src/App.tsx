@@ -983,6 +983,7 @@ export default function App() {
       open,
       ...(sel ? { note: { id: sel.id, title: sel.title, starred: !!sel.starred, pinned: !!sel.pinned, trashed: sel.trashedAt !== null } } : { clearNote: true }),
       status: dbx.connected ? syncLabel(syncUi) : `${live.length} notes`,
+      theme: getPrefs().theme,
     });
   });
   nativeAction.current = (a: NativeAction) => {
@@ -1044,6 +1045,9 @@ export default function App() {
         break;
       case "settings":
         setDrawerOpen(true);
+        break;
+      case "theme":
+        if (a.text === "light" || a.text === "dark" || a.text === "system") setPrefs({ theme: a.text });
         break;
       default:
         // Editor commands (checklist, text style, attach, tags, share) go to the open note.

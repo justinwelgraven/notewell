@@ -54,6 +54,7 @@ struct UpdateArgs: Decodable {
   let note: NoteInfo?
   let clearNote: Bool?
   let status: String?
+  let theme: String?
 }
 
 // MARK: - Model
@@ -67,6 +68,8 @@ final class NativeModel: ObservableObject {
   @Published var note: NoteInfo? = nil
   @Published var search = ""
   @Published var status = ""
+  /// "system" · "light" · "dark" (Notewell's own setting, shown in the sidebar's appearance menu)
+  @Published var theme = "system"
   @Published var compactColumn: NavigationSplitViewColumn = .content
   @Published var columns: NavigationSplitViewVisibility = .doubleColumn
   /// True while applying an update from the page, so the change isn't sent straight back.
@@ -193,6 +196,23 @@ struct SidebarView: View {
     .listStyle(.sidebar)
     .navigationTitle("Notewell")
     .toolbar {
+      ToolbarItem(placement: .primaryAction) {
+        Menu {
+          Picker("Appearance", selection: Binding(
+            get: { model.theme },
+            set: { value in
+              model.theme = value
+              model.send("theme", ["text": value])
+            })
+          ) {
+            Label("System", systemImage: "circle.lefthalf.filled").tag("system")
+            Label("Light", systemImage: "sun.max").tag("light")
+            Label("Dark", systemImage: "moon").tag("dark")
+          }
+        } label: {
+          Label("Appearance", systemImage: model.theme == "light" ? "sun.max" : model.theme == "dark" ? "moon" : "circle.lefthalf.filled")
+        }
+      }
       ToolbarItem(placement: .primaryAction) {
         Button {
           model.send("settings", [:])
@@ -509,6 +529,7 @@ class NotewellNativePlugin: Plugin {
     if let place = a.place, model.place != place { model.place = place }
     if let title = a.listTitle { model.listTitle = title }
     if let status = a.status { model.status = status }
+    if let theme = a.theme, model.theme != theme { model.theme = theme }
     if a.clearNote == true {
       model.note = nil
     } else if let note = a.note {

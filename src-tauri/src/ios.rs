@@ -33,7 +33,9 @@ pub fn calm_webview(window: &tauri::WebviewWindow) {
 
 /// Light / dark from the app's own theme switch, so the status bar's clock and icons stay readable.
 #[tauri::command]
-pub fn ios_set_theme(app: tauri::AppHandle, dark: bool) {
+pub fn ios_set_theme(app: tauri::AppHandle, dark: bool, system: Option<bool>) {
+    // "System": no override, so the app (and the page's prefers-color-scheme) follows iOS.
+    let style: isize = if system.unwrap_or(false) { 0 } else if dark { 2 } else { 1 };
     let _ = app.run_on_main_thread(move || unsafe {
         let ui_app: *mut AnyObject = msg_send![class!(UIApplication), sharedApplication];
         if ui_app.is_null() {
@@ -46,8 +48,8 @@ pub fn ios_set_theme(app: tauri::AppHandle, dark: bool) {
         let count: usize = msg_send![windows, count];
         for i in 0..count {
             let w: *mut AnyObject = msg_send![windows, objectAtIndex: i];
-            // UIUserInterfaceStyle: 1 = light, 2 = dark.
-            let _: () = msg_send![w, setOverrideUserInterfaceStyle: if dark { 2isize } else { 1isize }];
+            // UIUserInterfaceStyle: 0 = follow the system, 1 = light, 2 = dark.
+            let _: () = msg_send![w, setOverrideUserInterfaceStyle: style];
         }
     });
 }

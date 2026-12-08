@@ -89,7 +89,7 @@ export function applyTheme() {
   if (isNativeIOS && native !== lastNativeTheme) {
     lastNativeTheme = native;
     import("@tauri-apps/api/core")
-      .then(({ invoke }) => invoke("ios_set_theme", { dark }))
+      .then(({ invoke }) => invoke("ios_set_theme", { dark, system: prefs.theme === "system" }))
       .catch(() => {});
   }
   if (isTauri && native !== lastNativeTheme) {
