@@ -1551,5 +1551,5 @@ html.native-shell, html.native-shell body { background: var(--bg); }
 /* iPhone app with the native frame: iOS's own toolbar above the keyboard replaces the page's formatting bar. */
 html.native-shell .kb-bar { display: none !important; }
 /* iPhone app: note text follows iOS's text size (applyDynamicType in lib/nativeShell.ts). */
-html.native-shell .app.is-phone .note-body { font-size: calc(15px * var(--dyn-scale, 1)); }
-html.native-shell .app.is-tablet .note-body { font-size: calc(14.5px * var(--dyn-scale, 1)); }
+html.native-shell .app.is-phone .note-body { font-size: calc(16px * var(--dyn-scale, 1)); }
+html.native-shell .app.is-tablet .note-body { font-size: calc(15.5px * var(--dyn-scale, 1)); }

@@ -900,6 +900,7 @@ function formatState(e: Editor) {
     canUndo: e.can().undo(),
     canRedo: e.can().redo(),
     heading: h,
+    selection: !e.state.selection.empty,
   };
 }
 

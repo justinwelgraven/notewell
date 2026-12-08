@@ -58,6 +58,8 @@ struct FormatState: Decodable, Equatable {
   var canRedo = false
   /// 0 = body text, 1–3 = heading level
   var heading = 0
+  /// Text is selected: the formatting bar shows only then.
+  var selection = false
 }
 
 /// Settings the native Settings screen shows (the rest stays in the page's settings: Dropbox, Raindrop, backups).
@@ -489,6 +491,7 @@ struct EditorColumn: View {
     EditorView(host: host)
       .background(noteBackground.ignoresSafeArea())
       .toolbarBackground(noteBackground, for: .navigationBar, .bottomBar)
+      .tint(.primary) // the note's toolbar buttons in the text colour, not teal
       // Edge to edge top and bottom (the page pads itself with the safe-area insets); the side with the
       // toolbar column (iPhone Duo) stays clear.
       .ignoresSafeArea(.container, edges: .vertical)
@@ -936,7 +939,14 @@ final class KeyboardBar {
   weak var model: NativeModel?
   weak var attacher: Attacher?
   weak var webview: WKWebView?
-  var format = FormatState() { didSet { if format != oldValue { refresh() } } }
+  var format = FormatState() {
+    didSet {
+      if format != oldValue { refresh() }
+      // Shown only while text is selected (Justin, 2026-12-08): iOS asks for the accessory again on reload.
+      if format.selection != oldValue.selection { content?.reloadInputViews() }
+    }
+  }
+  private weak var content: UIView?
   private var checklistItem: UIBarButtonItem?
   private var undoItem: UIBarButtonItem?
   private var redoItem: UIBarButtonItem?
@@ -1015,7 +1025,7 @@ final class KeyboardBar {
   private func build() -> UIToolbar {
     let bar = UIToolbar(frame: CGRect(x: 0, y: 0, width: 390, height: 44))
     bar.autoresizingMask = [.flexibleWidth]
-    bar.tintColor = UIColor(red: 0.06, green: 0.54, blue: 0.53, alpha: 1)
+    bar.tintColor = .label
     // No bar of its own: just the buttons, floating over the note (the gap below shows the note, not a strip).
     bar.setBackgroundImage(UIImage(), forToolbarPosition: .any, barMetrics: .default)
     bar.setShadowImage(UIImage(), forToolbarPosition: .any)
@@ -1038,9 +1048,10 @@ final class KeyboardBar {
     checklistItem = checklist
     undoItem = undo
     redoItem = redo
+    // Undo first, then text style, then lists and checklist (Justin, 2026-12-08).
     bar.items = [
-      checklist, .flexibleSpace(), style, .flexibleSpace(), lists, .flexibleSpace(), attach, .flexibleSpace(),
-      undo, .flexibleSpace(), redo, .flexibleSpace(), hide,
+      undo, .flexibleSpace(), redo, .flexibleSpace(), style, .flexibleSpace(), lists, .flexibleSpace(), checklist,
+      .flexibleSpace(), attach, .flexibleSpace(), hide,
     ]
     refresh(bar)
     return bar
@@ -1058,8 +1069,11 @@ final class KeyboardBar {
       let content = webview.scrollView.subviews.first(where: { String(describing: type(of: $0)).hasPrefix("WKContent") }),
       let cls = object_getClass(content)
     else { return }
+    self.content = content
     let bar = accessory
-    let block: @convention(block) (AnyObject) -> UIView? = { _ in bar }
+    let block: @convention(block) (AnyObject) -> UIView? = { [weak self] _ in
+      (self?.format.selection ?? false) ? bar : nil
+    }
     let imp = imp_implementationWithBlock(unsafeBitCast(block, to: AnyObject.self))
     // Replace on the content view's own class only (never on UIResponder: other text fields keep theirs).
     class_replaceMethod(cls, #selector(getter: UIResponder.inputAccessoryView), imp, "@@:")

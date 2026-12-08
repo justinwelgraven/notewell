@@ -59,6 +59,7 @@ export interface NativeFormat {
   canUndo: boolean;
   canRedo: boolean;
   heading: number;
+  selection: boolean;
 }
 
 export type NativeAction = { type: string; id?: string; text?: string; kind?: string };
