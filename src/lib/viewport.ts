@@ -158,16 +158,27 @@ function sideStatusStrip(envTop: number): boolean {
  * the status bar; only the inner display upright keeps horizontal bars. html.side-controls switches the note list's
  * and the note's bars into that column (styles.css). Screen size in points tells the two displays apart.
  */
-function duoDisplay(): "outer" | "inner" | null {
+export function duoDisplay(): "outer" | "inner" | null {
   const a = Math.min(screen.width, screen.height);
   const b = Math.max(screen.width, screen.height);
   const near = (x: number, y: number) => Math.abs(a - x) <= 2 && Math.abs(b - y) <= 2;
-  return near(466, 678) ? "outer" : near(669, 951) ? "inner" : null;
+  // The window size decides (iOS has reported the outer display's screen size while unfolded); the screen size only
+  // confirms it's a Duo. Both Duo displays are far squarer (~1.45:1) than other iPhones (~2.2:1).
+  const w = window.innerWidth;
+  const h = window.innerHeight;
+  const short = Math.min(w, h);
+  const ratio = Math.max(w, h) / Math.max(1, short);
+  const duoScreen = near(466, 678) || near(669, 951) || near(678, 466) || near(951, 669);
+  const squarePhone = matchMedia("(pointer: coarse)").matches && ratio < 1.75 && (duoScreen || /iPhone/.test(navigator.userAgent));
+  if (!squarePhone) return null;
+  if (short >= 380 && short <= 520) return "outer";
+  if (short >= 600 && short <= 720) return "inner";
+  return null;
 }
 function wantsSideControls(): boolean {
   if (!matchMedia("(pointer: coarse)").matches) return false;
   const duo = duoDisplay();
-  return duo === "outer" || (duo === "inner" && !isPortrait());
+  return duo === "outer" || (duo === "inner" && window.innerWidth > window.innerHeight);
 }
 
 export function trackVisibleViewport() {

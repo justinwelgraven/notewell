@@ -192,7 +192,9 @@ User-facing docs, setup and build steps: **README.md**.
   Capabilities: `default.json` is desktop-only (`platforms`), `mobile.json` + `tauri.ios.conf.json` for iOS; CI deletes
   default.json before the iOS build. "[no ios]" in a commit message skips it.
 - **iPhone Duo** (Apple HIG "Designing for iPhone Duo", 2026-09-09; outer display 466×678 pt, inner 669×951 pt):
-  `duoDisplay()` in viewport.ts tells them apart by `screen` size. `html.side-controls` = outer display (any orientation)
+  `duoDisplay()` in viewport.ts: touch + iPhone UA (or Duo screen size) + window ratio < 1.75; shortest window side
+  380–520 = outer, 600–720 = inner (window, not `screen`: iOS has reported the outer size while unfolded). Settings → bottom
+  shows "duo … · controls side/bars" for checking on the device. `html.side-controls` = outer display (any orientation)
   or inner display sideways → toolbars move to a column on the trailing (right) edge under the status bar
   (`--col-w`, `--col-top`; 168px under the side status strip when folded upright): the note's top bar (Back, star,
   share, ⋯) at the top, the bottom bar (checklist, Aa, attach, tags, new) at the bottom; on the outer display the note
