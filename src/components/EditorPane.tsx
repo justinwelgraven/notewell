@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { EditorContent, useEditor } from "@tiptap/react";
+import type { Editor } from "@tiptap/react";
 import { getText, getTextSerializersFromSchema } from "@tiptap/core";
 import { DOMSerializer, type Node as PMNode } from "@tiptap/pm/model";
 import type { EditorView } from "@tiptap/pm/view";
@@ -29,7 +30,7 @@ import { setSearchHighlight } from "../editor/SearchHighlight";
 import { kbd } from "../lib/keys";
 import WordCount from "../editor/WordCount";
 import { copyNoteText, emailNote, noteText as noteTextForShare, saveNotePage, shareNoteText, shareSheetAvailable } from "../lib/share";
-import { shareNative } from "../lib/nativeShell";
+import { hapticNative, pushNative, shareNative } from "../lib/nativeShell";
 import { isTauri } from "../lib/storage";
 
 const toast = (text: string) => window.dispatchEvent(new CustomEvent("notewell:toast", { detail: text }));
@@ -379,7 +380,8 @@ export default function EditorPane(p: Props) {
     if (p.onCloseSide || !editor) return;
     const onCmd = (e: Event) => {
       const a = (e as CustomEvent<{ type: string }>).detail;
-      if (a.type === "checklist") editor.chain().focus().toggleTaskList().run();
+      if (a.type === "fmt") runFormat(editor, (a as { kind?: string }).kind ?? "");
+      else if (a.type === "checklist") editor.chain().focus().toggleTaskList().run();
       else if (a.type === "textStyle") setFmtOpen((o) => !o);
       else if (a.type === "attach") setAttachOpen(true);
       else if (a.type === "tags") {
@@ -395,6 +397,31 @@ export default function EditorPane(p: Props) {
     window.addEventListener("notewell:native-cmd", onCmd);
     return () => window.removeEventListener("notewell:native-cmd", onCmd);
   });
+  // iPhone app: the native keyboard bar shows checkmarks / enabled undo from where the cursor is.
+  useEffect(() => {
+    if (p.onCloseSide || !editor || !document.documentElement.classList.contains("native-shell")) return;
+    let frame = 0;
+    const send = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => pushNative({ format: formatState(editor) }));
+    };
+    send();
+    editor.on("transaction", send);
+    return () => {
+      cancelAnimationFrame(frame);
+      editor.off("transaction", send);
+    };
+  }, [editor, p.onCloseSide]);
+  // iPhone app: a light tap when a checklist item is ticked.
+  useEffect(() => {
+    const el = paneRef.current;
+    if (!el) return;
+    const onChange = (e: Event) => {
+      if ((e.target as HTMLInputElement).type === "checkbox") hapticNative("light");
+    };
+    el.addEventListener("change", onChange);
+    return () => el.removeEventListener("change", onChange);
+  }, []);
   useEffect(() => {
     if (!attachOpen) return;
     const away = (e: PointerEvent) => {
@@ -819,4 +846,47 @@ export default function EditorPane(p: Props) {
       )}
     </section>
   );
+}
+
+/** Cursor state for the iPhone app's keyboard bar (src/lib/nativeShell.ts NativeFormat). */
+function formatState(e: Editor) {
+  const h = [1, 2, 3].find((level) => e.isActive("heading", { level })) ?? 0;
+  return {
+    bold: e.isActive("bold"),
+    italic: e.isActive("italic"),
+    underline: e.isActive("underline"),
+    strike: e.isActive("strike"),
+    highlight: e.isActive("highlight"),
+    task: e.isActive("taskList"),
+    bullet: e.isActive("bulletList"),
+    ordered: e.isActive("orderedList"),
+    inList: e.isActive("listItem") || e.isActive("taskItem"),
+    canUndo: e.can().undo(),
+    canRedo: e.can().redo(),
+    heading: h,
+  };
+}
+
+/** A tap on the iPhone app's keyboard bar (same commands as the web keyboard bar, KeyboardBar.tsx). */
+function runFormat(editor: Editor, kind: string) {
+  const c = () => editor.chain().focus();
+  const item = editor.isActive("taskItem") ? "taskItem" : "listItem";
+  switch (kind) {
+    case "bold": return c().toggleBold().run();
+    case "italic": return c().toggleItalic().run();
+    case "underline": return c().toggleUnderline().run();
+    case "strike": return c().toggleStrike().run();
+    case "highlight": return c().toggleHighlight({ color: "#fff1a8" }).run();
+    case "task": return c().toggleTaskList().run();
+    case "bullet": return c().toggleBulletList().run();
+    case "ordered": return c().toggleOrderedList().run();
+    case "indent": return c().sinkListItem(item).run();
+    case "outdent": return c().liftListItem(item).run();
+    case "undo": return c().undo().run();
+    case "redo": return c().redo().run();
+    case "h1": return c().toggleHeading({ level: 1 }).run();
+    case "h2": return c().toggleHeading({ level: 2 }).run();
+    case "h3": return c().toggleHeading({ level: 3 }).run();
+    case "body": return c().setParagraph().run();
+  }
 }

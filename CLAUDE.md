@@ -218,6 +218,17 @@ User-facing docs, setup and build steps: **README.md**.
   history, sync, settings); editor actions (checklist, textStyle, attach, tags, share) go to EditorPane via
   `notewell:native-cmd`. Attach opens the page's own menu (file pickers need a tap in the page); share uses the native
   share sheet (`share` command). Requires iOS 17. Settings = the page's sidebar drawer.
+  Native feel, same editor engine (Justin chose this over a Swift editor rewrite, 2026-12-08): the formatting bar above the
+  keyboard is a system UIToolbar set as WKContentView's `inputAccessoryView` (`KeyboardBar` in the Swift plugin:
+  checklist, Aa menu, lists menu, attach, undo/redo, hide keyboard); the page sends `format` (cursor state) and runs
+  `fmt` actions (`runFormat` in EditorPane); the page's .kb-bar is hidden. Haptics: native actions + `haptic` command
+  (checkbox ticks). List: swipe right = pin, left = delete/star (full swipe), ContentUnavailableView when empty.
+  App sends rows / places / selection as separate updates (pushNative dedupes per shape; rows wait 400 ms while typing).
+  Plugin permissions: every new Swift command goes in build.rs COMMANDS + permissions/default.toml; the page's
+  addPluginListener needs `allow-listeners` (registerListener / remove_listener). Links: `openExternal` uses the opener
+  plugin in the iPhone app; YouTube goes through player.html there too (Error 153). Settings → bottom shows
+  "native frame: on / failed: …".
+  CI: a commit message containing the skip-iOS marker skips the build — don't write it in messages that only mention it.
 ## Releasing
 - Git repo lives on the Windows PC only (`.git` is Dropbox-ignored). Commit + `git push` to `main` = release:
   GitHub Actions builds/signs Mac + Windows as `v0.1.<run>` (auto-update via `tauri-plugin-updater`, `latest.json` on GitHub releases),

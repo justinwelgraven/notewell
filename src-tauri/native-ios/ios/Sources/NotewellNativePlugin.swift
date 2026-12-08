@@ -9,6 +9,7 @@ import SwiftUI
 import Tauri
 import UIKit
 import WebKit
+import ObjectiveC
 
 // MARK: - What the page sends
 
@@ -39,6 +40,27 @@ struct NoteInfo: Decodable, Equatable {
   let trashed: Bool
 }
 
+/// What the cursor is in (the page sends it while a note is being edited), for the keyboard bar's menus.
+struct FormatState: Decodable, Equatable {
+  var bold = false
+  var italic = false
+  var underline = false
+  var strike = false
+  var highlight = false
+  var task = false
+  var bullet = false
+  var ordered = false
+  var inList = false
+  var canUndo = false
+  var canRedo = false
+  /// 0 = body text, 1–3 = heading level
+  var heading = 0
+}
+
+struct HapticArgs: Decodable {
+  let style: String?
+}
+
 struct ShareArgs: Decodable {
   let title: String?
   let text: String
@@ -55,6 +77,7 @@ struct UpdateArgs: Decodable {
   let clearNote: Bool?
   let status: String?
   let theme: String?
+  let format: FormatState?
 }
 
 // MARK: - Model
@@ -271,18 +294,27 @@ struct NotesListView: View {
           ForEach(group.1) { row in
             NoteRowView(row: row)
               .tag(Optional(row.id))
-              .swipeActions(edge: .trailing) {
-                Button(role: .destructive) {
-                  model.send("trash", ["id": row.id])
-                } label: {
-                  Label("Delete", systemImage: "trash")
-                }
+              // Like Notes: swipe right to pin, swipe left to delete (a full swipe does it at once).
+              .swipeActions(edge: .leading, allowsFullSwipe: true) {
                 Button {
                   model.send("pin", ["id": row.id])
                 } label: {
-                  Label(row.pinned ? "Unpin" : "Pin", systemImage: row.pinned ? "pin.slash" : "pin")
+                  Label(row.pinned ? "Unpin" : "Pin", systemImage: row.pinned ? "pin.slash.fill" : "pin.fill")
                 }
-                .tint(notewellTeal)
+                .tint(.orange)
+              }
+              .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                Button(role: .destructive) {
+                  model.send("trash", ["id": row.id])
+                } label: {
+                  Label("Delete", systemImage: "trash.fill")
+                }
+                Button {
+                  model.send("star", ["id": row.id])
+                } label: {
+                  Label(row.starred ? "Unstar" : "Star", systemImage: row.starred ? "star.slash.fill" : "star.fill")
+                }
+                .tint(.yellow)
               }
               .contextMenu {
                 Button {
@@ -311,12 +343,17 @@ struct NotesListView: View {
       }
     }
     .listStyle(.insetGrouped)
+    .scrollDismissesKeyboard(.immediately)
     .navigationTitle(model.listTitle)
     .searchable(text: $model.search, prompt: "Search")
     .refreshable { model.send("sync", [:]) }
     .overlay {
       if model.rows.isEmpty {
-        Text(model.search.isEmpty ? "No notes here yet" : "No results").foregroundStyle(.secondary)
+        if model.search.isEmpty {
+          ContentUnavailableView("No Notes", systemImage: "note.text", description: Text("Tap the pencil to write one."))
+        } else {
+          ContentUnavailableView.search(text: model.search)
+        }
       }
     }
     .toolbar {
@@ -472,10 +509,136 @@ struct NativeShell: View {
   }
 }
 
+// MARK: - Keyboard bar
+
+/// The formatting bar above the keyboard, as a system toolbar (like Notes): checklist, text style and list menus,
+/// attach, undo / redo, hide keyboard. It's the web view's input accessory view, so iOS places and animates it with
+/// the keyboard (iPhone Duo, floating keyboard, hardware keyboard: all handled by iOS).
+final class KeyboardBar {
+  weak var model: NativeModel?
+  weak var webview: WKWebView?
+  var format = FormatState() { didSet { if format != oldValue { refresh() } } }
+  private var checklistItem: UIBarButtonItem?
+  private var undoItem: UIBarButtonItem?
+  private var redoItem: UIBarButtonItem?
+  private let tick = UISelectionFeedbackGenerator()
+
+  lazy var toolbar: UIToolbar = build()
+
+  private func send(_ kind: String) {
+    tick.selectionChanged()
+    model?.send("fmt", ["kind": kind])
+  }
+
+  private func button(_ symbol: String, _ label: String, _ kind: String) -> UIBarButtonItem {
+    let item = UIBarButtonItem(
+      title: label, image: UIImage(systemName: symbol),
+      primaryAction: UIAction(title: label, image: UIImage(systemName: symbol)) { [weak self] _ in self?.send(kind) })
+    item.accessibilityLabel = label
+    return item
+  }
+
+  private func toggle(_ title: String, _ symbol: String, _ on: Bool, _ kind: String, disabled: Bool = false) -> UIAction {
+    let a = UIAction(title: title, image: UIImage(systemName: symbol), state: on ? .on : .off) { [weak self] _ in
+      self?.send(kind)
+    }
+    if disabled { a.attributes = .disabled }
+    return a
+  }
+
+  private func styleMenu() -> [UIMenuElement] {
+    let f = format
+    let marks = UIMenu(title: "", options: .displayInline, children: [
+      toggle("Bold", "bold", f.bold, "bold"),
+      toggle("Italic", "italic", f.italic, "italic"),
+      toggle("Underline", "underline", f.underline, "underline"),
+      toggle("Strikethrough", "strikethrough", f.strike, "strike"),
+    ])
+    marks.preferredElementSize = .small
+    let blocks = UIMenu(title: "", options: .displayInline, children: [
+      toggle("Title", "textformat.size.larger", f.heading == 1, "h1"),
+      toggle("Heading", "textformat.size", f.heading == 2, "h2"),
+      toggle("Subheading", "textformat.size.smaller", f.heading == 3, "h3"),
+      toggle("Body", "text.alignleft", f.heading == 0 && !f.inList, "body"),
+    ])
+    let extra = UIMenu(title: "", options: .displayInline, children: [
+      toggle("Highlight", "highlighter", f.highlight, "highlight")
+    ])
+    return [marks, blocks, extra]
+  }
+
+  private func listMenu() -> [UIMenuElement] {
+    let f = format
+    let kinds = UIMenu(title: "", options: .displayInline, children: [
+      toggle("Checklist", "checklist", f.task, "task"),
+      toggle("Bulleted List", "list.bullet", f.bullet, "bullet"),
+      toggle("Numbered List", "list.number", f.ordered, "ordered"),
+    ])
+    let indent = UIMenu(title: "", options: .displayInline, children: [
+      toggle("Indent", "increase.indent", false, "indent", disabled: !f.inList),
+      toggle("Outdent", "decrease.indent", false, "outdent", disabled: !f.inList),
+    ])
+    return [kinds, indent]
+  }
+
+  private func build() -> UIToolbar {
+    let bar = UIToolbar(frame: CGRect(x: 0, y: 0, width: 390, height: 44))
+    bar.autoresizingMask = [.flexibleWidth]
+    bar.tintColor = UIColor(red: 0.06, green: 0.54, blue: 0.53, alpha: 1)
+
+    let checklist = button("checklist", "Checklist", "task")
+    let style = UIBarButtonItem(
+      title: "Text Style", image: UIImage(systemName: "textformat"),
+      menu: UIMenu(children: [UIDeferredMenuElement.uncached { [weak self] done in done(self?.styleMenu() ?? []) }]))
+    let lists = UIBarButtonItem(
+      title: "Lists", image: UIImage(systemName: "list.bullet"),
+      menu: UIMenu(children: [UIDeferredMenuElement.uncached { [weak self] done in done(self?.listMenu() ?? []) }]))
+    let attach = UIBarButtonItem(
+      title: "Attach", image: UIImage(systemName: "paperclip"),
+      primaryAction: UIAction(title: "Attach") { [weak self] _ in self?.model?.send("attach", [:]) })
+    let undo = button("arrow.uturn.backward", "Undo", "undo")
+    let redo = button("arrow.uturn.forward", "Redo", "redo")
+    let hide = UIBarButtonItem(
+      title: "Hide Keyboard", image: UIImage(systemName: "keyboard.chevron.compact.down"),
+      primaryAction: UIAction(title: "Hide Keyboard") { [weak self] _ in self?.webview?.endEditing(true) })
+    checklistItem = checklist
+    undoItem = undo
+    redoItem = redo
+    bar.items = [
+      checklist, .flexibleSpace(), style, .flexibleSpace(), lists, .flexibleSpace(), attach, .flexibleSpace(),
+      undo, .flexibleSpace(), redo, .flexibleSpace(), hide,
+    ]
+    refresh(bar)
+    return bar
+  }
+
+  private func refresh(_ bar: UIToolbar? = nil) {
+    checklistItem?.isSelected = format.task
+    undoItem?.isEnabled = format.canUndo
+    redoItem?.isEnabled = format.canRedo
+  }
+
+  /// Makes this bar the web view's input accessory (the Rust side had set it to none, removing iOS's ↑ ↓ ✓ bar).
+  func install() {
+    guard let webview = webview,
+      let content = webview.scrollView.subviews.first(where: { String(describing: type(of: $0)).hasPrefix("WKContent") }),
+      let cls = object_getClass(content)
+    else { return }
+    let bar = toolbar
+    let block: @convention(block) (AnyObject) -> UIView? = { _ in bar }
+    let imp = imp_implementationWithBlock(unsafeBitCast(block, to: AnyObject.self))
+    // Replace on the content view's own class only (never on UIResponder: other text fields keep theirs).
+    class_replaceMethod(cls, #selector(getter: UIResponder.inputAccessoryView), imp, "@@:")
+    content.reloadInputViews()
+  }
+}
+
 // MARK: - Plugin
 
 class NotewellNativePlugin: Plugin {
   let model = NativeModel()
+  let keyboardBar = KeyboardBar()
+  private let thump = UIImpactFeedbackGenerator(style: .light)
   weak var webview: WKWebView?
   var installed = false
   /// The window's original root (the plain web view controller), kept alive while the frame is shown.
@@ -484,6 +647,8 @@ class NotewellNativePlugin: Plugin {
   @objc public override func load(webview: WKWebView) {
     self.webview = webview
     model.send = { [weak self] type, data in
+      // A light tap for actions that change a note (like Notes / Reminders).
+      if ["star", "pin", "trash", "restore", "duplicate", "new"].contains(type) { self?.thump.impactOccurred() }
       var payload = data
       payload["type"] = type
       self?.trigger("action", data: payload)
@@ -508,6 +673,19 @@ class NotewellNativePlugin: Plugin {
   @objc public func update(_ invoke: Invoke) throws {
     let args = try invoke.parseArgs(UpdateArgs.self)
     DispatchQueue.main.async { self.apply(args) }
+    invoke.resolve()
+  }
+
+  /// A haptic from the page (ticking a checklist item, …): "light" · "selection" · "success".
+  @objc public func haptic(_ invoke: Invoke) throws {
+    let args = try invoke.parseArgs(HapticArgs.self)
+    DispatchQueue.main.async {
+      switch args.style ?? "light" {
+      case "selection": UISelectionFeedbackGenerator().selectionChanged()
+      case "success": UINotificationFeedbackGenerator().notificationOccurred(.success)
+      default: self.thump.impactOccurred()
+      }
+    }
     invoke.resolve()
   }
 
@@ -536,6 +714,7 @@ class NotewellNativePlugin: Plugin {
     if let title = a.listTitle { model.listTitle = title }
     if let status = a.status { model.status = status }
     if let theme = a.theme, model.theme != theme { model.theme = theme }
+    if let format = a.format { keyboardBar.format = format }
     if a.clearNote == true {
       model.note = nil
     } else if let note = a.note {
@@ -563,6 +742,9 @@ class NotewellNativePlugin: Plugin {
     previousRoot = window.rootViewController
     window.rootViewController = controller
     manager.viewController = controller
+    keyboardBar.model = model
+    keyboardBar.webview = webview
+    keyboardBar.install()
     installed = true
     return true
   }

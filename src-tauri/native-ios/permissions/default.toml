@@ -2,4 +2,4 @@
 
 [default]
 description = "The page may start the native frame and send it the note list."
-permissions = ["allow-start", "allow-update", "allow-share", "allow-listeners"]
+permissions = ["allow-start", "allow-update", "allow-share", "allow-haptic", "allow-listeners"]

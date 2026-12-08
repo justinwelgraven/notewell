@@ -934,11 +934,13 @@ export default function App() {
     };
   }, []);
   const raindropOn = useRaindropConnected();
-  useEffect(() => {
-    if (!nativeShell || !data) return;
+  // iPhone app: what the native frame shows, in three parts so each is only rebuilt / sent when it changes
+  // (typing in a note changes the list rows, not the sidebar; rows wait until typing pauses).
+  const nativeRows = useMemo((): NativeRow[] => {
+    if (!nativeShell || !data) return [];
     const nbName = (id: string) => data.notebooks.find((n) => n.id === id)?.name ?? "";
     const dateOf = (n: Note) => (sort === "created" ? n.createdAt : n.updatedAt);
-    const rows: NativeRow[] = visibleNotes.slice(0, 600).map((n) => ({
+    return visibleNotes.slice(0, 600).map((n) => ({
       id: n.id,
       title: n.title.trim() || "Untitled",
       snippet: n.text.replace(/\s+/g, " ").trim().slice(0, 200),
@@ -948,15 +950,24 @@ export default function App() {
       thumb: n.thumb && /^https?:/.test(n.thumb) ? n.thumb : null,
       group: groupLabel(n, dateOf(n), now, sort, view.kind === "trash"),
     }));
+  }, [nativeShell, data, visibleNotes, sort, view, now]);
+  const nativePlaces = useMemo((): NativePlace[] => {
+    if (!nativeShell || !data) return [];
     const live = data.notes.filter((n) => n.trashedAt === null);
-    const places: NativePlace[] = [
+    const perNotebook = new Map<string, number>();
+    const perTag = new Map<string, number>();
+    for (const n of live) {
+      perNotebook.set(n.notebookId, (perNotebook.get(n.notebookId) ?? 0) + 1);
+      for (const t of n.tags) perTag.set(t, (perTag.get(t) ?? 0) + 1);
+    }
+    return [
       { id: "all", name: "All Notes", icon: "note.text", count: live.length, section: "" },
       { id: "starred", name: "Shortcuts", icon: "star", count: live.filter((n) => n.starred).length, section: "" },
       { id: "reminders", name: "Reminders", icon: "bell", count: reminders.length, section: "" },
       ...[...data.notebooks]
         .sort((a, b) => a.name.localeCompare(b.name))
-        .map((nb) => ({ id: `nb:${nb.id}`, name: nb.name, icon: "book.closed", count: live.filter((n) => n.notebookId === nb.id).length, section: "Notebooks" })),
-      ...allTags.map((tag) => ({ id: `tag:${tag}`, name: tag, icon: "tag", count: live.filter((n) => n.tags.includes(tag)).length, section: "Tags" })),
+        .map((nb) => ({ id: `nb:${nb.id}`, name: nb.name, icon: "book.closed", count: perNotebook.get(nb.id) ?? 0, section: "Notebooks" })),
+      ...allTags.map((tag) => ({ id: `tag:${tag}`, name: tag, icon: "tag", count: perTag.get(tag) ?? 0, section: "Tags" })),
       ...(raindropOn
         ? [
             { id: "tool:review", name: "Review Links", icon: "rectangle.stack", count: 0, section: "Saved Links" },
@@ -965,6 +976,18 @@ export default function App() {
         : []),
       { id: "trash", name: "Trash", icon: "trash", count: data.notes.length - live.length, section: "More" },
     ];
+  }, [nativeShell, data, allTags, reminders.length, raindropOn]);
+  useEffect(() => {
+    if (!nativeShell) return;
+    const t = window.setTimeout(() => pushNative({ rows: nativeRows }), 400);
+    return () => window.clearTimeout(t);
+  }, [nativeShell, nativeRows]);
+  useEffect(() => {
+    if (nativeShell) pushNative({ places: nativePlaces });
+  }, [nativeShell, nativePlaces]);
+  useEffect(() => {
+    if (!nativeShell || !data) return;
+    const nbName = (id: string) => data.notebooks.find((n) => n.id === id)?.name ?? "";
     const place =
       view.kind === "shortcuts" ? "starred" : view.kind === "notebook" ? `nb:${view.id}` : view.kind === "tag" ? `tag:${view.tag}` : view.kind;
     const sel = data.notes.find((n) => n.id === selectedId) ?? null;
@@ -972,16 +995,18 @@ export default function App() {
     const open = changed && !!selectedId && !nativeSelect.current;
     lastNativeSelected.current = selectedId;
     nativeSelect.current = false;
+    // A note opened from here (new note, quick switcher) must be in the list right away, not after the pause.
+    if (open) pushNative({ rows: nativeRows });
     const title =
       view.kind === "all" ? "Notes" : view.kind === "shortcuts" ? "Shortcuts" : view.kind === "reminders" ? "Reminders" : view.kind === "trash" ? "Trash" : view.kind === "tag" ? view.tag : nbName(view.id);
     pushNative({
-      rows,
-      places,
       place,
       listTitle: title,
       selected: selectedId ?? "",
       open,
-      ...(sel ? { note: { id: sel.id, title: sel.title, starred: !!sel.starred, pinned: !!sel.pinned, trashed: sel.trashedAt !== null } } : { clearNote: true }),
+      // Always both keys, so this update keeps one shape (pushNative skips repeats per shape).
+      note: sel ? { id: sel.id, title: sel.title, starred: !!sel.starred, pinned: !!sel.pinned, trashed: sel.trashedAt !== null } : undefined,
+      clearNote: !sel,
       // Quiet when all is well ("synced just now" all the time was noise); shown while syncing / offline / failing.
       status: dbx.connected && !/^Synced/.test(syncLabel(syncUi)) ? syncLabel(syncUi) : "",
       theme: getPrefs().theme,

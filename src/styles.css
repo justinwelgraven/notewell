@@ -1547,3 +1547,6 @@ html.native-shell .app .ep-attach { bottom: 12px; }
 html.native-shell .app .ep-scroll { padding-top: 0; }
 html.native-shell .app.is-phone .ep-doc { padding-top: 8px; }
 html.native-shell, html.native-shell body { background: var(--bg); }
+
+/* iPhone app with the native frame: iOS's own toolbar above the keyboard replaces the page's formatting bar. */
+html.native-shell .kb-bar { display: none !important; }

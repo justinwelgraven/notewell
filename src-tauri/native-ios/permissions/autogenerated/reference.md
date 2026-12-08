@@ -7,6 +7,7 @@ The page may start the native frame and send it the note list.
 - `allow-start`
 - `allow-update`
 - `allow-share`
+- `allow-haptic`
 - `allow-listeners`
 
 ## Permission Table
@@ -17,6 +18,32 @@ The page may start the native frame and send it the note list.
 <th>Description</th>
 </tr>
 
+
+<tr>
+<td>
+
+`notewell-native:allow-haptic`
+
+</td>
+<td>
+
+Enables the haptic command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`notewell-native:deny-haptic`
+
+</td>
+<td>
+
+Denies the haptic command without any pre-configured scope.
+
+</td>
+</tr>
 
 <tr>
 <td>

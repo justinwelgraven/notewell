@@ -40,6 +40,23 @@ export interface NativeUpdate {
   status?: string;
   /** Notewell's theme setting: "system" | "light" | "dark" */
   theme?: string;
+  /** Where the cursor is, for the native keyboard bar's menus (checkmarks, undo/redo enabled). */
+  format?: NativeFormat;
+}
+
+export interface NativeFormat {
+  bold: boolean;
+  italic: boolean;
+  underline: boolean;
+  strike: boolean;
+  highlight: boolean;
+  task: boolean;
+  bullet: boolean;
+  ordered: boolean;
+  inList: boolean;
+  canUndo: boolean;
+  canRedo: boolean;
+  heading: number;
 }
 
 export type NativeAction = { type: string; id?: string; text?: string; kind?: string };
@@ -64,12 +81,14 @@ export async function startNative(onAction: (a: NativeAction) => void): Promise<
   }
 }
 
-let lastSent = "";
+/** Last update sent per kind (the list from App, the keyboard state from the editor), so neither resends the other. */
+const lastSent = new Map<string, string>();
 /** Sends what changed to the native frame (identical updates are skipped). */
 export function pushNative(update: NativeUpdate) {
+  const kind = Object.keys(update).sort().join(",");
   const key = JSON.stringify(update);
-  if (key === lastSent) return;
-  lastSent = key;
+  if (lastSent.get(kind) === key) return;
+  lastSent.set(kind, key);
   import("@tauri-apps/api/core")
     .then(({ invoke }) => invoke("plugin:notewell-native|update", update as Record<string, unknown>))
     .catch((e) => console.warn("Native update failed", e));
@@ -79,4 +98,12 @@ export function pushNative(update: NativeUpdate) {
 export async function shareNative(title: string, text: string): Promise<void> {
   const { invoke } = await import("@tauri-apps/api/core");
   await invoke("plugin:notewell-native|share", { title, text });
+}
+
+/** A light haptic tap in the iPhone app (no-op elsewhere). */
+export function hapticNative(style: "light" | "selection" | "success" = "light") {
+  if (!document.documentElement.classList.contains("native-shell")) return;
+  import("@tauri-apps/api/core")
+    .then(({ invoke }) => invoke("plugin:notewell-native|haptic", { style }))
+    .catch(() => {});
 }
