@@ -29,7 +29,7 @@ permissions:
 jobs:
   ios:
     if: ${{ !contains(github.event.head_commit.message, '[no ios]') }}
-    # On the job, not the workflow: a skipped "[no ios]" run must not cancel a real build.
+    # On the job, not the workflow: a skipped run (commit marked to skip iOS) must not cancel a real build.
     concurrency:
       group: ios
       cancel-in-progress: true
