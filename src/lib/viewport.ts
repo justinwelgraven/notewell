@@ -226,6 +226,20 @@ export function trackVisibleViewport() {
   };
 
   const update = () => {
+    // iPhone app: the native frame shrinks the web view together with the keyboard (in step with its animation),
+    // so the page just fills the web view — no delayed correction, no caret repositioning (that was the jump).
+    // The keyboard-open class comes from the frame (`setNativeKeyboard`).
+    if (root.classList.contains("native-shell")) {
+      pending = null;
+      clearTimeout(timer);
+      const h = `${window.innerHeight}px`;
+      if (root.style.getPropertyValue("--app-height") !== h) root.style.setProperty("--app-height", h);
+      if (root.style.getPropertyValue("--app-top") !== "0px") root.style.setProperty("--app-top", "0px");
+      if (window.scrollY || window.scrollX) window.scrollTo(0, 0);
+      // The note area just got shorter while typing: keep the cursor's line above the keyboard.
+      if (root.classList.contains("keyboard-open") && isTyping()) requestAnimationFrame(() => placeCaret(null));
+      return;
+    }
     const r = read();
     const now = performance.now();
     const same = (a: Reading | null) => !!a && a.keyboard === r.keyboard && a.height === r.height && a.top === r.top;
@@ -353,4 +367,15 @@ export function useLayoutMode(): LayoutMode {
     };
   }, []);
   return mode;
+}
+
+/**
+ * iPhone app: the native frame reports the keyboard (it resizes the web view itself). The page only switches to its
+ * keyboard layout and, once the smaller size is laid out, keeps the line being typed in view.
+ */
+export function setNativeKeyboard(open: boolean) {
+  const root = document.documentElement;
+  root.style.setProperty("--app-height", `${window.innerHeight}px`);
+  if (root.classList.contains("keyboard-open") !== open) root.classList.toggle("keyboard-open", open);
+  if (open) requestAnimationFrame(() => requestAnimationFrame(() => placeCaret(null)));
 }

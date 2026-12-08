@@ -34,7 +34,7 @@ import Rail from "./components/Rail";
 import { syncLabel } from "./components/Sidebar";
 import { checkForUpdate, type AvailableUpdate } from "./lib/updater";
 import { watchWebUpdates } from "./lib/webUpdate";
-import { useLayoutMode } from "./lib/viewport";
+import { setNativeKeyboard, useLayoutMode } from "./lib/viewport";
 import { saveFile } from "./lib/storage";
 import { makeBackup, makeMarkdown, restoreBackup } from "./lib/backup";
 import type { BackupUi } from "./components/Sidebar";
@@ -1175,6 +1175,9 @@ export default function App() {
         break;
       case "column":
         nativeColumn.current = a.text === "detail" ? "detail" : "list";
+        break;
+      case "keyboard":
+        setNativeKeyboard(a.text === "open");
         break;
       case "toastAction":
         toast?.undo?.();

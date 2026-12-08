@@ -527,7 +527,8 @@ struct EditorColumn: View {
       // Edge to edge top and bottom (the page pads itself with the safe-area insets); the side with the
       // toolbar column (iPhone Duo) stays clear.
       .ignoresSafeArea(.container, edges: .vertical)
-      .ignoresSafeArea(.keyboard)
+      // NOT ignoring the keyboard: SwiftUI shrinks the note area together with the keyboard's own animation, and
+      // the page just fills it (src/lib/viewport.ts). The page correcting afterwards made the note jump.
       .navigationTitle("")
       .navigationBarTitleDisplayMode(.inline)
       .toolbar {
@@ -1184,9 +1185,21 @@ class NotewellNativePlugin: Plugin {
     class_addMethod(cls, sel, imp_implementationWithBlock(unsafeBitCast(block, to: AnyObject.self)), "v@:@@@?")
   }
 
+  private var keyboardObservers: [NSObjectProtocol] = []
+
   @objc public override func load(webview: WKWebView) {
     self.webview = webview
     NotewellNativePlugin.installShortcutHandler()
+    // Tell the page when the keyboard comes and goes (it switches to its typing layout at once).
+    let center = NotificationCenter.default
+    keyboardObservers = [
+      center.addObserver(forName: UIResponder.keyboardWillShowNotification, object: nil, queue: .main) { [weak self] _ in
+        self?.trigger("action", data: ["type": "keyboard", "text": "open"])
+      },
+      center.addObserver(forName: UIResponder.keyboardWillHideNotification, object: nil, queue: .main) { [weak self] _ in
+        self?.trigger("action", data: ["type": "keyboard", "text": "closed"])
+      },
+    ]
     model.send = { [weak self] type, data in
       // A light tap for actions that change a note (like Notes / Reminders).
       if ["star", "pin", "trash", "restore", "duplicate", "new"].contains(type) { self?.thump.impactOccurred() }
