@@ -1186,6 +1186,7 @@ class NotewellNativePlugin: Plugin {
   }
 
   private var keyboardObservers: [NSObjectProtocol] = []
+  private var pageOffsetObservation: NSKeyValueObservation?
 
   @objc public override func load(webview: WKWebView) {
     self.webview = webview
@@ -1312,6 +1313,12 @@ class NotewellNativePlugin: Plugin {
     previousRoot = window.rootViewController
     window.rootViewController = controller
     manager.viewController = controller
+    // The page never scrolls as a whole (the note scrolls inside it). Without this iOS shifts the whole page up to
+    // show the cursor when the keyboard comes, and the page shifts back a moment later: a jump.
+    webview.scrollView.contentInsetAdjustmentBehavior = .never
+    pageOffsetObservation = webview.scrollView.observe(\.contentOffset, options: [.new]) { scroll, _ in
+      if scroll.contentOffset != .zero { scroll.contentOffset = .zero }
+    }
     keyboardBar.model = model
     keyboardBar.webview = webview
     keyboardBar.attacher = attacher

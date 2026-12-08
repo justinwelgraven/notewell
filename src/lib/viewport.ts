@@ -197,8 +197,9 @@ export function trackVisibleViewport() {
       if (root.style.getPropertyValue("--app-height") !== h) root.style.setProperty("--app-height", h);
       if (root.style.getPropertyValue("--app-top") !== "0px") root.style.setProperty("--app-top", "0px");
       if (window.scrollY || window.scrollX) window.scrollTo(0, 0);
-      // The note area just got shorter while typing: keep the cursor's line above the keyboard.
-      if (root.classList.contains("keyboard-open") && isTyping()) requestAnimationFrame(() => placeCaret(null));
+      // The note area just got shorter while typing: keep the cursor's line above the keyboard (only if it's now
+      // hidden — placeCaret scrolls the least it can, and not at all when the line is already visible).
+      if (root.dataset.nativeKeyboard === "open" && isTyping()) requestAnimationFrame(() => placeCaret(null));
       return;
     }
     const r = read();
@@ -311,12 +312,12 @@ export function useLayoutMode(): LayoutMode {
 }
 
 /**
- * iPhone app: the native frame reports the keyboard (it resizes the web view itself). The page only switches to its
- * keyboard layout and, once the smaller size is laid out, keeps the line being typed in view.
+ * iPhone app: the native frame reports the keyboard (it resizes the web view itself, in step with the keyboard).
+ * The page keeps ONE layout while typing — no switch to the web version's keyboard layout (that moved the text) —
+ * and keeps the cursor's line in view once the smaller size is laid out (the resize handler does that).
  */
 export function setNativeKeyboard(open: boolean) {
   const root = document.documentElement;
+  root.dataset.nativeKeyboard = open ? "open" : "closed";
   root.style.setProperty("--app-height", `${window.innerHeight}px`);
-  if (root.classList.contains("keyboard-open") !== open) root.classList.toggle("keyboard-open", open);
-  if (open) requestAnimationFrame(() => requestAnimationFrame(() => placeCaret(null)));
 }
