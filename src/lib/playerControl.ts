@@ -1,4 +1,4 @@
-import { isTauri } from "./storage";
+import { isNativeIOS, isTauri } from "./storage";
 /**
  * Talks to an embedded YouTube or Vimeo player (both accept window.postMessage): reads the current
  * playback time ("mark moment") and jumps to a time (clicking a marked moment).
@@ -34,7 +34,8 @@ const PLAYER_RELAY = "https://justinwelgraven.github.io/notewell/player.html";
  * connectPlayer works the same. In the browser the embed is used directly.
  */
 export function framedSrc(src: string): string {
-  if (!isTauri || providerOf(src) !== "youtube") return src;
+  // Desktop and iPhone apps: their page origin (tauri://) sends no Referer, which YouTube answers with Error 153.
+  if (!(isTauri || isNativeIOS) || providerOf(src) !== "youtube") return src;
   return `${PLAYER_RELAY}#${encodeURIComponent(src)}`;
 }
 

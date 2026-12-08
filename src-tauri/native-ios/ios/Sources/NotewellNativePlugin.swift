@@ -127,6 +127,9 @@ final class WebHost {
   }
 
   func park() {
+    // A hidden page must not keep (or later pop up) the keyboard over the note list / search field.
+    webview.endEditing(true)
+    webview.evaluateJavaScript("document.activeElement && document.activeElement.blur && document.activeElement.blur()")
     place(in: keeper)
   }
 }

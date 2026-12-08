@@ -124,7 +124,8 @@ export async function fetchPage(url: string): Promise<FetchedPage> {
 
 /** Opens a URL in the system's default browser. */
 export async function openExternal(url: string): Promise<void> {
-  if (isTauri) {
+  // iPhone app: the web view ignores window.open, so go through the opener plugin (Safari / the YouTube app).
+  if (isTauri || isNativeIOS) {
     const { openUrl } = await import("@tauri-apps/plugin-opener");
     await openUrl(url);
   } else {

@@ -1009,6 +1009,8 @@ export default function App() {
         else if (id === "tool:references") setFindOpen(true);
         break;
       case "search":
+        // The native search field has the keyboard; the hidden page must not grab it back.
+        (document.activeElement as HTMLElement | null)?.blur?.();
         setSearch(a.text ?? "");
         break;
       case "new":
@@ -1200,7 +1202,7 @@ export default function App() {
             onTogglePin={() => toggleFlag(selected.id, "pinned")}
             onReminder={() => setReminderFor(selected.id)}
             onHistory={dbx.connected ? () => setHistoryFor(selected.id) : undefined}
-            onBack={narrow ? () => setMobilePane("list") : undefined}
+            onBack={narrow && !nativeShell ? () => setMobilePane("list") : undefined}
             onNewNote={compact ? createNote : undefined}
             touchUi={compact}
             note={selected}

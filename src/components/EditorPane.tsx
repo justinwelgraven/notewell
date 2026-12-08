@@ -318,8 +318,11 @@ export default function EditorPane(p: Props) {
       return;
     }
     const a = (e.target as HTMLElement).closest(".note-body a[href]") as HTMLAnchorElement | null;
-    if (a && (e.ctrlKey || e.metaKey || trashed)) {
+    const touchTap = a && window.matchMedia("(hover: none)").matches && editor?.state.selection.empty;
+    if (a && (e.ctrlKey || e.metaKey || trashed || touchTap)) {
       e.preventDefault();
+      // Touch: a tap on a link opens it instead of placing the cursor (no keyboard popping up).
+      if (touchTap) editor?.commands.blur();
       openExternal(a.href);
       return;
     }
