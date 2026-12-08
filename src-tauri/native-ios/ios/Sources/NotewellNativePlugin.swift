@@ -539,6 +539,6 @@ class NotewellNativePlugin: Plugin {
 }
 
 @_cdecl("init_plugin_notewell_native")
-func initPlugin() -> Plugin {
+public func initPlugin() -> Plugin {
   return NotewellNativePlugin()
 }
