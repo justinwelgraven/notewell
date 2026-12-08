@@ -44,6 +44,9 @@ export interface NativeUpdate {
   format?: NativeFormat;
   /** For the native Settings screen. */
   settings?: { checkedToBottom: boolean; waCopy: boolean; sync: string; dropbox: boolean; build: string };
+  /** Open the list's search field; `at` makes each request unique (pushNative skips repeats). */
+  focusSearch?: boolean;
+  at?: number;
 }
 
 export interface NativeFormat {

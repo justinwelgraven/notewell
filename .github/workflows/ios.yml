@@ -80,9 +80,21 @@ jobs:
           rm src-tauri/capabilities/default.json
           npx tauri ios init --ci
           npx tauri icon ios-icon.svg
+          # Widgets: a WidgetKit extension added to the generated project (scripts/add-ios-widgets.rb).
+          cp src-tauri/gen/apple/project.yml "$RUNNER_TEMP/project.plain.yml"
+          ruby scripts/add-ios-widgets.rb src-tauri/gen/apple/project.yml
+          xcodegen generate --spec src-tauri/gen/apple/project.yml
 
       - name: Build (unsigned; AltStore signs it on the phone)
-        run: npx tauri ios build --no-sign --ci
+        run: |
+          export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
+          if ! npx tauri ios build --no-sign --ci; then
+            # Never lose the app over the widgets: build once more without them.
+            echo "::warning::The build with widgets failed; building the app without widgets."
+            cp "$RUNNER_TEMP/project.plain.yml" src-tauri/gen/apple/project.yml
+            xcodegen generate --spec src-tauri/gen/apple/project.yml
+            npx tauri ios build --no-sign --ci
+          fi
 
       - name: Collect Notewell.ipa
         run: |

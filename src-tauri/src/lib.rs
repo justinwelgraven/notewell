@@ -447,14 +447,26 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_notewell_native::init());
     #[cfg(target_os = "ios")]
-    let builder = builder.invoke_handler(tauri::generate_handler![ios::ios_set_theme]).setup(|app| {
-        ios::hide_keyboard_accessory();
-        if let Some(w) = app.get_webview_window("main") {
-            ios::calm_webview(&w);
+    let builder = builder
+        .manage(ios::PendingUrls::default())
+        .invoke_handler(tauri::generate_handler![ios::ios_set_theme, ios::ios_pending_urls])
+        .setup(|app| {
+            ios::hide_keyboard_accessory();
+            if let Some(w) = app.get_webview_window("main") {
+                ios::calm_webview(&w);
+            }
+            Ok(())
+        });
+    let app = builder.build(tauri::generate_context!()).expect("error while building Notewell");
+    app.run(|_app, _event| {
+        // Opened from a widget (notewell://new …).
+        #[cfg(target_os = "ios")]
+        {
+            if let tauri::RunEvent::Opened { urls } = _event {
+                ios::open_urls(_app, urls.into_iter().map(|u| u.to_string()).collect());
+            }
         }
-        Ok(())
     });
-    builder.run(tauri::generate_context!()).expect("error while running Notewell");
 }
 
 #[cfg(desktop)]

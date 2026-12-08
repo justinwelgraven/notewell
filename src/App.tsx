@@ -968,6 +968,32 @@ export default function App() {
       localStorage.setItem("notewell-native-last", JSON.stringify({ view, id: selectedId, column: nativeColumn.current }));
     } catch {}
   });
+  // iPhone app: opened from a widget or a quick action (long press on the icon): notewell://new · checklist · search.
+  // Links wait in Rust until the page takes them (also the one that launched the app).
+  const openFromLink = useRef<(url: string) => void>(() => {});
+  openFromLink.current = (url: string) => {
+    const action = /^notewell:\/\/([a-z]+)/i.exec(url)?.[1]?.toLowerCase();
+    if (action === "new" || action === "checklist") {
+      createNote();
+      if (action === "checklist") {
+        window.setTimeout(() => window.dispatchEvent(new CustomEvent("notewell:native-cmd", { detail: { type: "checklist" } })), 450);
+      }
+    } else if (action === "search") {
+      pushNative({ focusSearch: true, at: Date.now() });
+    }
+  };
+  const linksReady = useRef(false);
+  useEffect(() => {
+    if (!nativeShell || !data || linksReady.current) return;
+    linksReady.current = true;
+    const drain = async () => {
+      const { invoke } = await import("@tauri-apps/api/core");
+      const urls = await invoke<string[]>("ios_pending_urls").catch(() => [] as string[]);
+      urls.forEach((u) => openFromLink.current(u));
+    };
+    void drain();
+    void import("@tauri-apps/api/event").then(({ listen }) => listen("notewell-open-url", () => void drain()));
+  }, [nativeShell, data]);
   const raindropOn = useRaindropConnected();
   // iPhone app: what the native frame shows, in three parts so each is only rebuilt / sent when it changes
   // (typing in a note changes the list rows, not the sidebar; rows wait until typing pauses).

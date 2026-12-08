@@ -237,6 +237,13 @@ User-facing docs, setup and build steps: **README.md**.
   pictures (`lib/nativeThumbs.ts`, 120 px JPEG data URLs), reopen last list/note (localStorage `notewell-native-last`,
   action "column"), note text follows iOS text size (`applyDynamicType`, --dyn-scale), tap on a link opens it
   (touchend, no editor focus).
+  Widgets + quick actions (2026-12-08): `src-tauri/native-ios/widgets/NotewellWidgets.swift` (WidgetKit, small/medium/
+  Lock Screen, links only — no note contents: that would need an App Group, unclear with AltStore free signing) is
+  added to the CI-generated Xcode project by `scripts/add-ios-widgets.rb` + `xcodegen generate`; if that build fails
+  the workflow builds once more without widgets (warning in the run). Links `notewell://new|checklist|search`
+  (CFBundleURLTypes in Info.ios.plist) → Rust `RunEvent::Opened` → `PendingUrls` + event "notewell-open-url" → App
+  `openFromLink` drains `ios_pending_urls`. Home Screen quick actions (UIApplicationShortcutItems) are added to the app
+  delegate at runtime (`installShortcutHandler`) and open the same links.
 ## Releasing
 - Git repo lives on the Windows PC only (`.git` is Dropbox-ignored). Commit + `git push` to `main` = release:
   GitHub Actions builds/signs Mac + Windows as `v0.1.<run>` (auto-update via `tauri-plugin-updater`, `latest.json` on GitHub releases),

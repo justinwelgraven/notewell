@@ -1,11 +1,54 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<!-- Merged by Tauri into the iPhone app's Info.plist. The camera / microphone texts are what iOS shows when asking. -->
+<!-- Merged by Tauri into the iPhone app's Info.plist. -->
 <plist version="1.0">
 <dict>
+  <!-- What iOS shows when asking for the camera / microphone. -->
   <key>NSCameraUsageDescription</key>
   <string>Notewell uses the camera to add photos to your notes.</string>
   <key>NSMicrophoneUsageDescription</key>
   <string>Notewell uses the microphone to record audio clips in your notes.</string>
+
+  <!-- notewell://new · notewell://checklist · notewell://search — used by the widgets and the quick actions. -->
+  <key>CFBundleURLTypes</key>
+  <array>
+    <dict>
+      <key>CFBundleURLName</key>
+      <string>com.notewell.desktop</string>
+      <key>CFBundleURLSchemes</key>
+      <array>
+        <string>notewell</string>
+      </array>
+    </dict>
+  </array>
+
+  <!-- Long press on the app icon. Handled in NotewellNativePlugin.swift (installShortcutHandler). -->
+  <key>UIApplicationShortcutItems</key>
+  <array>
+    <dict>
+      <key>UIApplicationShortcutItemType</key>
+      <string>com.notewell.new</string>
+      <key>UIApplicationShortcutItemTitle</key>
+      <string>New Note</string>
+      <key>UIApplicationShortcutItemIconSymbolName</key>
+      <string>square.and.pencil</string>
+    </dict>
+    <dict>
+      <key>UIApplicationShortcutItemType</key>
+      <string>com.notewell.checklist</string>
+      <key>UIApplicationShortcutItemTitle</key>
+      <string>New Checklist</string>
+      <key>UIApplicationShortcutItemIconSymbolName</key>
+      <string>checklist</string>
+    </dict>
+    <dict>
+      <key>UIApplicationShortcutItemType</key>
+      <string>com.notewell.search</string>
+      <key>UIApplicationShortcutItemTitle</key>
+      <string>Search</string>
+      <key>UIApplicationShortcutItemIconSymbolName</key>
+      <string>magnifyingglass</string>
+    </dict>
+  </array>
 </dict>
 </plist>

@@ -93,6 +93,8 @@ struct UpdateArgs: Decodable {
   let theme: String?
   let format: FormatState?
   let settings: SettingsState?
+  /// Open the note list's search field (quick action / widget "Search").
+  let focusSearch: Bool?
 }
 
 // MARK: - Model
@@ -111,6 +113,8 @@ final class NativeModel: ObservableObject {
   @Published var compactColumn: NavigationSplitViewColumn = .content
   @Published var showTags = false
   @Published var showSettings = false
+  /// The list's search field is active (a "Search" quick action / widget opens it).
+  @Published var searching = false
   @Published var settings = SettingsState()
   @Published var columns: NavigationSplitViewVisibility = .doubleColumn
   /// True while applying an update from the page, so the change isn't sent straight back.
@@ -370,6 +374,8 @@ struct NoteRowView: View {
           .lineLimit(2, reservesSpace: true)
         Text(row.meta).font(.caption).foregroundStyle(.tertiary).lineLimit(1)
       }
+      // The text takes all the room, so every thumbnail lines up at the trailing edge.
+      .frame(maxWidth: .infinity, alignment: .leading)
       if let thumb = row.thumb {
         ThumbView(thumb: thumb)
           .frame(width: 56, height: 56)
@@ -449,7 +455,7 @@ struct NotesListView: View {
     .listStyle(.insetGrouped)
     .scrollDismissesKeyboard(.immediately)
     .navigationTitle(model.listTitle)
-    .searchable(text: $model.search, prompt: "Search")
+    .searchable(text: $model.search, isPresented: $model.searching, prompt: "Search")
     .refreshable { model.send("sync", [:]) }
     .overlay {
       if model.rows.isEmpty {
@@ -1094,8 +1100,23 @@ class NotewellNativePlugin: Plugin {
   /// The window's original root (the plain web view controller), kept alive while the frame is shown.
   var previousRoot: UIViewController?
 
+  /// Long press on the app icon (Info.ios.plist UIApplicationShortcutItems): turned into the same notewell:// link
+  /// the widgets use, so one path (Rust RunEvent::Opened → the page) handles both.
+  static func installShortcutHandler() {
+    guard let delegate = UIApplication.shared.delegate, let cls = object_getClass(delegate) else { return }
+    let sel = NSSelectorFromString("application:performActionForShortcutItem:completionHandler:")
+    let block: @convention(block) (AnyObject, UIApplication, UIApplicationShortcutItem, @escaping @convention(block) (Bool) -> Void) -> Void = {
+      _, app, item, done in
+      let action = item.type.replacingOccurrences(of: "com.notewell.", with: "")
+      if let url = URL(string: "notewell://\(action)") { app.open(url) }
+      done(true)
+    }
+    class_addMethod(cls, sel, imp_implementationWithBlock(unsafeBitCast(block, to: AnyObject.self)), "v@:@@@?")
+  }
+
   @objc public override func load(webview: WKWebView) {
     self.webview = webview
+    NotewellNativePlugin.installShortcutHandler()
     model.send = { [weak self] type, data in
       // A light tap for actions that change a note (like Notes / Reminders).
       if ["star", "pin", "trash", "restore", "duplicate", "new"].contains(type) { self?.thump.impactOccurred() }
@@ -1166,6 +1187,10 @@ class NotewellNativePlugin: Plugin {
     if let theme = a.theme, model.theme != theme { model.theme = theme }
     if let format = a.format { keyboardBar.format = format }
     if let settings = a.settings, model.settings != settings { model.settings = settings }
+    if a.focusSearch == true {
+      model.compactColumn = .content
+      DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { self.model.searching = true }
+    }
     if a.clearNote == true {
       model.note = nil
     } else if let note = a.note {
