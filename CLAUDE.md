@@ -191,6 +191,16 @@ User-facing docs, setup and build steps: **README.md**.
   Rust: mobile `run()` = opener only; window/tray/quick-note code is `#[cfg(desktop)]`; keyring is a common dep (iOS Keychain).
   Capabilities: `default.json` is desktop-only (`platforms`), `mobile.json` + `tauri.ios.conf.json` for iOS; CI deletes
   default.json before the iOS build. "[no ios]" in a commit message skips it.
+- **iPhone Duo** (Apple HIG "Designing for iPhone Duo", 2026-09-09; outer display 466×678 pt, inner 669×951 pt):
+  `duoDisplay()` in viewport.ts tells them apart by `screen` size. `html.side-controls` = outer display (any orientation)
+  or inner display sideways → toolbars move to a column on the trailing (right) edge under the status bar
+  (`--col-w`, `--col-top`; 168px under the side status strip when folded upright): the note's top bar (Back, star,
+  share, ⋯) at the top, the bottom bar (checklist, Aa, attach, tags, new) at the bottom; on the outer display the note
+  list's menu/filter/sort + compose go there too. Inner display upright keeps horizontal bars; the note list keeps its
+  own controls above it on the inner display (HIG: controls stay with the content they affect). Touch screens never get
+  the desktop "wide" layout. iPhone app extras (`src-tauri/src/ios.rs`): WKContentView `inputAccessoryView` → nil
+  (no iOS ↑ ↓ ✓ bar), no page bounce, `ios_set_theme` (status bar follows the app theme; `html.native-ios` hides the
+  scrim). Tested only with emulated screen sizes in Chromium, not on a real Duo.
 ## Releasing
 - Git repo lives on the Windows PC only (`.git` is Dropbox-ignored). Commit + `git push` to `main` = release:
   GitHub Actions builds/signs Mac + Windows as `v0.1.<run>` (auto-update via `tauri-plugin-updater`, `latest.json` on GitHub releases),

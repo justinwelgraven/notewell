@@ -152,6 +152,24 @@ function sideStatusStrip(envTop: number): boolean {
   return envTop === 0 && isHomeScreen() && isPortrait() && matchMedia("(pointer: coarse)").matches;
 }
 
+/**
+ * iPhone Duo (Apple HIG "Designing for iPhone Duo", 2026-09): on the OUTER display (466 × 678 pt, folded) and on the
+ * INNER display (669 × 951 pt) held sideways, toolbars / tab bars sit in a column on the trailing (right) edge, under
+ * the status bar; only the inner display upright keeps horizontal bars. html.side-controls switches the note list's
+ * and the note's bars into that column (styles.css). Screen size in points tells the two displays apart.
+ */
+function duoDisplay(): "outer" | "inner" | null {
+  const a = Math.min(screen.width, screen.height);
+  const b = Math.max(screen.width, screen.height);
+  const near = (x: number, y: number) => Math.abs(a - x) <= 2 && Math.abs(b - y) <= 2;
+  return near(466, 678) ? "outer" : near(669, 951) ? "inner" : null;
+}
+function wantsSideControls(): boolean {
+  if (!matchMedia("(pointer: coarse)").matches) return false;
+  const duo = duoDisplay();
+  return duo === "outer" || (duo === "inner" && !isPortrait());
+}
+
 export function trackVisibleViewport() {
   const root = document.documentElement;
   const vv = window.visualViewport;
@@ -242,6 +260,10 @@ export function trackVisibleViewport() {
   const checkSideStatus = () => {
     const side = sideStatusStrip(cssLength("env(safe-area-inset-top, 0px)", "paddingTop") ?? 0);
     if (root.classList.contains("side-status") !== side) root.classList.toggle("side-status", side);
+    const controls = wantsSideControls() || root.dataset.sideControls === "force";
+    if (root.classList.contains("side-controls") !== controls) root.classList.toggle("side-controls", controls);
+    const outer = duoDisplay() === "outer";
+    if (root.classList.contains("duo-outer") !== outer) root.classList.toggle("duo-outer", outer);
   };
 
   vv?.addEventListener("resize", update);
