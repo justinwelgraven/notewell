@@ -26,13 +26,13 @@ on:
 permissions:
   contents: write
 
-concurrency:
-  group: ios
-  cancel-in-progress: true
-
 jobs:
   ios:
     if: ${{ !contains(github.event.head_commit.message, '[no ios]') }}
+    # On the job, not the workflow: a skipped "[no ios]" run must not cancel a real build.
+    concurrency:
+      group: ios
+      cancel-in-progress: true
     # Xcode 27 + iOS 27 SDK: iPhone Duo support (side toolbars) comes with it.
     runs-on: ${{ github.event.inputs.runner == 'github' && 'xcode-27' || fromJSON('["self-hosted", "macOS", "xcode-27"]') }}
     steps:
