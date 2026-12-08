@@ -1013,6 +1013,7 @@ export default function App() {
           width={compact ? undefined : listWidth}
           onMenu={compact && !showRail ? () => setDrawerOpen(true) : undefined}
           onNewNote={compact && !showRail ? createNote : undefined}
+          onSearch={compact ? setSearch : undefined}
           touch={compact}
           onNoteMenu={(id, at) => setNoteMenu({ id, at })}
           sync={
@@ -1056,6 +1057,7 @@ export default function App() {
             onReminder={() => setReminderFor(selected.id)}
             onHistory={dbx.connected ? () => setHistoryFor(selected.id) : undefined}
             onBack={narrow ? () => setMobilePane("list") : undefined}
+            onNewNote={narrow ? createNote : undefined}
             note={selected}
             notebooks={[...data.notebooks].sort((a, b) => a.name.localeCompare(b.name))}
             allTags={allTags}

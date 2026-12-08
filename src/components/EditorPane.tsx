@@ -66,6 +66,8 @@ interface Props {
   onOpenNote: (id: string) => void;
   /** Set when this is the second note shown side by side (desktop): closes it. */
   onCloseSide?: () => void;
+  /** Phone: "new note" button in the bottom bar. */
+  onNewNote?: () => void;
 }
 
 export default function EditorPane(p: Props) {
@@ -361,6 +363,19 @@ export default function EditorPane(p: Props) {
 
   const { showOutline } = usePrefs();
   const [armedTag, setArmedTag] = useState<string | null>(null);
+  // Phone (Apple-style, 2026-12-08): formatting toolbar, tag row and attach menu open from the bottom bar.
+  const phone = !!p.onBack;
+  const [fmtOpen, setFmtOpen] = useState(false);
+  const [tagsOpen, setTagsOpen] = useState(false);
+  const [attachOpen, setAttachOpen] = useState(false);
+  useEffect(() => {
+    if (!attachOpen) return;
+    const away = (e: PointerEvent) => {
+      if (!(e.target as Element).closest?.(".ep-attach, .ep-bb-btn")) setAttachOpen(false);
+    };
+    document.addEventListener("pointerdown", away, true);
+    return () => document.removeEventListener("pointerdown", away, true);
+  }, [attachOpen]);
   const [tagDraft, setTagDraft] = useState("");
   const addTag = (raw: string) => {
     const t = raw.trim().replace(/,$/, "").trim();
@@ -368,6 +383,36 @@ export default function EditorPane(p: Props) {
     p.onChange({ tags: [...note.tags, t] });
     setTagDraft("");
   };
+
+  const notebookPicker = (cls: string) => (
+    <Dropdown
+      trigger={
+        <>
+          <Icon name="notebook" size={15} />
+          <span>{notebook?.name ?? "Notebook"}</span>
+          <Icon name="chevronDown" size={12} />
+        </>
+      }
+      triggerClassName={cls}
+      title="Move to notebook"
+      disabled={trashed}
+    >
+      {(close) => (
+        <>
+          <div className="menu-heading">Move to</div>
+          {p.notebooks.map((nb) => (
+            <MenuItem
+              key={nb.id}
+              active={nb.id === note.notebookId}
+              onSelect={() => { close(); p.onChange({ notebookId: nb.id }); }}
+            >
+              {nb.name}
+            </MenuItem>
+          ))}
+        </>
+      )}
+    </Dropdown>
+  );
 
   return (
     <section className={`editor-pane${p.onCloseSide ? " is-side" : ""}`} ref={paneRef}>
@@ -387,33 +432,7 @@ export default function EditorPane(p: Props) {
               <Icon name={p.focusMode ? "collapse" : "expand"} size={16} />
             </button>
           )}
-          <Dropdown
-            trigger={
-              <>
-                <Icon name="notebook" size={15} />
-                <span>{notebook?.name ?? "Notebook"}</span>
-                <Icon name="chevronDown" size={12} />
-              </>
-            }
-            triggerClassName="ep-notebook"
-            title="Move to notebook"
-            disabled={trashed}
-          >
-            {(close) => (
-              <>
-                <div className="menu-heading">Move to</div>
-                {p.notebooks.map((nb) => (
-                  <MenuItem
-                    key={nb.id}
-                    active={nb.id === note.notebookId}
-                    onSelect={() => { close(); p.onChange({ notebookId: nb.id }); }}
-                  >
-                    {nb.name}
-                  </MenuItem>
-                ))}
-              </>
-            )}
-          </Dropdown>
+          {!phone && notebookPicker("ep-notebook")}
         </div>
         <div className="ep-topbar-right">
           <span className={`ep-save ep-save-${p.saveState}`}>
@@ -434,6 +453,20 @@ export default function EditorPane(p: Props) {
               onClick={p.onToggleStar}
             >
               <Icon name="star" size={17} filled={note.starred} />
+            </button>
+          )}
+          {phone && editor && !trashed && (
+            <button
+              className="ep-icon-btn"
+              title="Share"
+              aria-label="Share"
+              onClick={() =>
+                shareSheetAvailable()
+                  ? void shareNoteText(editor, note.title)
+                  : copyNoteText(editor, note.title).then(() => toast("Note copied as text"), () => toast("Couldn't copy"))
+              }
+            >
+              <Icon name="share" size={19} />
             </button>
           )}
           <Dropdown trigger={<Icon name="more" size={18} />} triggerClassName="ep-icon-btn" align="right" title="More actions">
@@ -515,7 +548,7 @@ export default function EditorPane(p: Props) {
           <button className="btn btn-danger btn-sm" onClick={p.onDeleteForever}>Delete permanently</button>
         </div>
       ) : (
-        editor && <Toolbar editor={editor} onLink={() => setDialog("link")} onInsertUrl={() => setDialog("url")} onInsertImage={pickImages} onInsertAudio={pickAudio} onInsertFile={pickFiles} />
+        editor && (!phone || fmtOpen) && <Toolbar editor={editor} onLink={() => setDialog("link")} onInsertUrl={() => setDialog("url")} onInsertImage={pickImages} onInsertAudio={pickAudio} onInsertFile={pickFiles} />
       )}
       <input
         ref={imageInput}
@@ -584,6 +617,19 @@ export default function EditorPane(p: Props) {
               }
             }}
           />
+          {phone && (
+            <div className="ep-meta">
+              {notebookPicker("ep-meta-nb")}
+              <span aria-hidden="true">·</span>
+              <span title={`Edited ${fullDate(note.updatedAt)}`}>{shortAgo(note.updatedAt)}</span>
+              {note.tags.length > 0 && (
+                <button className="ep-meta-tags" onClick={() => setTagsOpen((o) => !o)} title="Show tags">
+                  {note.tags.slice(0, 2).map((t) => `#${t.split("/").pop()}`).join("  ")}
+                  {note.tags.length > 2 && `  +${note.tags.length - 2}`}
+                </button>
+              )}
+            </div>
+          )}
           <EditorContent editor={editor} />
           {p.backlinks.length > 0 && (
             <div className="backlinks">
@@ -604,7 +650,7 @@ export default function EditorPane(p: Props) {
       </div>
 
       {editor && !trashed && <KeyboardBar editor={editor} onInsertImage={pickImages} />}
-      <footer className="ep-footer">
+      <footer className={`ep-footer${phone && !tagsOpen ? " is-collapsed" : ""}`}>
         <div className="ep-tags">
           <Icon name="tag" size={15} />
           {note.tags.map((t) => (
@@ -656,6 +702,59 @@ export default function EditorPane(p: Props) {
           <span className="ep-edited-short">{shortAgo(note.updatedAt)}</span>
         </span>
       </footer>
+      {phone && editor && !trashed && (
+        <div className="ep-bottombar">
+          {attachOpen && (
+            <div className="ep-attach" role="menu">
+              {(
+                [
+                  ["image", "Picture", pickImages],
+                  ["paperclip", "File or PDF", pickFiles],
+                  ["audio", "Audio", pickAudio],
+                  ["link", "Web link card", () => setDialog("url")],
+                ] as [string, string, () => void][]
+              ).map(([icon, label, run]) => (
+                <button
+                  key={label}
+                  role="menuitem"
+                  onClick={() => {
+                    setAttachOpen(false);
+                    run();
+                  }}
+                >
+                  <Icon name={icon} size={18} /> {label}
+                </button>
+              ))}
+            </div>
+          )}
+          <button className="ep-bb-btn" aria-label="Checklist" title="Checklist" onClick={() => editor.chain().focus().toggleTaskList().run()}>
+            <Icon name="checklist" size={22} />
+          </button>
+          <button className={`ep-bb-btn${fmtOpen ? " is-on" : ""}`} aria-label="Text style" title="Text style" onClick={() => setFmtOpen((o) => !o)}>
+            <Icon name="textStyle" size={22} />
+          </button>
+          <button className={`ep-bb-btn${attachOpen ? " is-on" : ""}`} aria-label="Attach" title="Attach" onClick={() => setAttachOpen((o) => !o)}>
+            <Icon name="paperclip" size={22} />
+          </button>
+          <button
+            className={`ep-bb-btn${tagsOpen ? " is-on" : ""}`}
+            aria-label="Tags"
+            title="Tags"
+            onClick={() => {
+              const open = !tagsOpen;
+              setTagsOpen(open);
+              if (open) requestAnimationFrame(() => tagInputRef.current?.focus());
+            }}
+          >
+            <Icon name="tag2" size={22} />
+          </button>
+          {p.onNewNote && (
+            <button className="ep-bb-btn" aria-label="New note" title="New note" onClick={p.onNewNote}>
+              <Icon name="compose" size={22} />
+            </button>
+          )}
+        </div>
+      )}
 
       {dialog === "link" && editor && (
         <PromptDialog

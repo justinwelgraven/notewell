@@ -31,8 +31,10 @@ interface Props {
   width?: number;
   /** Phone: opens the sidebar drawer. */
   onMenu?: () => void;
-  /** Phone: floating "new note" button. */
+  /** Phone: "new note" button in the bottom bar. */
   onNewNote?: () => void;
+  /** Touch layouts: search field under the large title. */
+  onSearch?: (s: string) => void;
   /** Long-press (touch) or right-click on a note. */
   onNoteMenu: (id: string, at: { x: number; y: number } | null) => void;
   /** Phone/unfolded: pull down to sync, and the sync status line. Undefined when not connected. */
@@ -163,6 +165,22 @@ const NoteCard = memo(function NoteCard({ note: n, selected, isTrash, date, note
   );
 });
 
+/** Touch layouts group the list like Apple Notes: Pinned, Today, Yesterday, Previous 7 days, … */
+function groupLabel(n: Note, date: number, now: number, sort: SortMode, isTrash: boolean): string {
+  if (n.pinned && !isTrash) return "Pinned";
+  if (sort === "title") return "Notes";
+  const day = (t: number) => new Date(new Date(t).toDateString()).getTime();
+  const days = Math.round((day(now) - day(date)) / 86400000);
+  if (days <= 0) return "Today";
+  if (days === 1) return "Yesterday";
+  if (days < 7) return "Previous 7 days";
+  if (days < 30) return "Previous 30 days";
+  const d = new Date(date);
+  return d.getFullYear() === new Date(now).getFullYear()
+    ? d.toLocaleDateString(undefined, { month: "long" })
+    : String(d.getFullYear());
+}
+
 export default function NoteList(p: Props) {
   const filterActive = !!p.filter.notebookId || !!p.filter.tag || p.filter.since !== "any";
   const sectionRef = useRef<HTMLElement>(null);
@@ -180,9 +198,130 @@ export default function NoteList(p: Props) {
   // Pull the list down to sync with Dropbox.
   const pull = usePullToRefresh(p.listRef, () => p.sync?.onSync(), !!p.touch && !!p.sync);
   const press = useLongPress(onNoteMenu);
+  const tools = (
+      <div className="nl-tools">
+        {p.isTrash && p.notes.length > 0 && (
+          <button className="nl-empty-trash" onClick={p.onEmptyTrash}>Empty Trash</button>
+        )}
+        <Dropdown
+          trigger={<Icon name="filter" size={16} />}
+          triggerClassName={`nl-tool${filterActive ? " is-filtered" : ""}`}
+          align="right"
+          title="Filter notes"
+        >
+          {(close) => (
+            <div className="nl-filter-panel">
+              <div className="menu-heading">Filter notes</div>
+              <label className="nl-filter-row">
+                <span>Notebook</span>
+                <select value={p.filter.notebookId ?? ""} onChange={(e) => p.onFilter({ ...p.filter, notebookId: e.target.value || null })}>
+                  <option value="">Any notebook</option>
+                  {p.filterNotebooks.map((nb) => (
+                    <option key={nb.id} value={nb.id}>{nb.name}</option>
+                  ))}
+                </select>
+              </label>
+              <label className="nl-filter-row">
+                <span>Tag</span>
+                <select value={p.filter.tag ?? ""} onChange={(e) => p.onFilter({ ...p.filter, tag: e.target.value || null })}>
+                  <option value="">Any tag</option>
+                  {p.filterTags.map((t) => (
+                    <option key={t} value={t}>{t}</option>
+                  ))}
+                </select>
+              </label>
+              <label className="nl-filter-row">
+                <span>Edited</span>
+                <select value={p.filter.since} onChange={(e) => p.onFilter({ ...p.filter, since: e.target.value as NoteFilter["since"] })}>
+                  {(Object.keys(SINCE_LABELS) as NoteFilter["since"][]).map((k) => (
+                    <option key={k} value={k}>{SINCE_LABELS[k]}</option>
+                  ))}
+                </select>
+              </label>
+              {filterActive && (
+                <button className="btn btn-secondary btn-sm nl-filter-clear" onClick={() => { p.onFilter(NO_FILTER); close(); }}>
+                  Clear filters
+                </button>
+              )}
+            </div>
+          )}
+        </Dropdown>
+        <Dropdown trigger={<Icon name="sort" size={16} />} triggerClassName="nl-tool" align="right" title="Sort options">
+          {(close) => (
+            <>
+              <div className="menu-heading">Sort by</div>
+              {(Object.keys(SORT_LABELS) as SortMode[]).map((s) => (
+                <MenuItem key={s} active={p.sort === s} onSelect={() => { p.onSort(s); close(); }}>
+                  {p.sort === s && <Icon name="check" size={14} />} {SORT_LABELS[s]}
+                </MenuItem>
+              ))}
+            </>
+          )}
+        </Dropdown>
+      </div>
+  );
+  // Touch layouts: Apple-style large title, search field, grouped list and a bottom bar.
+  const touchList = !!p.touch;
+  const groups: { label: string; notes: Note[] }[] = [];
+  if (touchList) {
+    for (const n of p.notes) {
+      const label = groupLabel(n, p.sort === "created" ? n.createdAt : n.updatedAt, p.now, p.sort, p.isTrash);
+      const last = groups[groups.length - 1];
+      if (last && last.label === label) last.notes.push(n);
+      else groups.push({ label, notes: [n] });
+    }
+  }
+  const card = (n: Note) => (
+    <NoteCard
+      key={n.id}
+      note={n}
+      selected={p.selectedId === n.id}
+      isTrash={p.isTrash}
+      date={p.sort === "created" ? n.createdAt : n.updatedAt}
+      notebook={p.showNotebook ? p.notebookName(n.notebookId) : null}
+      query={p.search.trim().toLowerCase()}
+      press={press}
+      onPick={pick}
+      now={p.now}
+    />
+  );
   return (
     <section className="notelist" inert={p.inert} style={{ width: p.width }} ref={sectionRef}>
-      <header className="nl-header">
+      <header className={`nl-header${touchList ? " is-touch" : ""}`}>
+        {touchList ? (
+          <>
+            <div className="nl-navrow">
+              {p.onMenu ? (
+                <button className="nl-menu" onClick={p.onMenu} title="Menu" aria-label="Open menu">
+                  <Icon name="menu" size={22} />
+                </button>
+              ) : (
+                <span />
+              )}
+              {tools}
+            </div>
+            <h1 className="nl-large">{p.title}</h1>
+            {p.onSearch && (
+              <label className="nl-search">
+                <Icon name="search" size={16} />
+                <input
+                  type="search"
+                  placeholder="Search"
+                  aria-label="Search notes"
+                  value={p.search}
+                  onChange={(e) => p.onSearch?.(e.target.value)}
+                  enterKeyHint="search"
+                />
+                {p.search && (
+                  <button className="nl-search-clear" onClick={() => p.onSearch?.("")} aria-label="Clear search">
+                    <Icon name="x" size={14} />
+                  </button>
+                )}
+              </label>
+            )}
+          </>
+        ) : (
+          <>
         <div className="nl-title">
           {p.onMenu && (
             <button className="nl-menu" onClick={p.onMenu} title="Menu" aria-label="Open menu">
@@ -202,67 +341,10 @@ export default function NoteList(p: Props) {
               </button>
             )}
           </span>
-          <div className="nl-tools">
-            {p.isTrash && p.notes.length > 0 && (
-              <button className="nl-empty-trash" onClick={p.onEmptyTrash}>Empty Trash</button>
-            )}
-            <Dropdown
-              trigger={<Icon name="filter" size={16} />}
-              triggerClassName={`nl-tool${filterActive ? " is-filtered" : ""}`}
-              align="right"
-              title="Filter notes"
-            >
-              {(close) => (
-                <div className="nl-filter-panel">
-                  <div className="menu-heading">Filter notes</div>
-                  <label className="nl-filter-row">
-                    <span>Notebook</span>
-                    <select value={p.filter.notebookId ?? ""} onChange={(e) => p.onFilter({ ...p.filter, notebookId: e.target.value || null })}>
-                      <option value="">Any notebook</option>
-                      {p.filterNotebooks.map((nb) => (
-                        <option key={nb.id} value={nb.id}>{nb.name}</option>
-                      ))}
-                    </select>
-                  </label>
-                  <label className="nl-filter-row">
-                    <span>Tag</span>
-                    <select value={p.filter.tag ?? ""} onChange={(e) => p.onFilter({ ...p.filter, tag: e.target.value || null })}>
-                      <option value="">Any tag</option>
-                      {p.filterTags.map((t) => (
-                        <option key={t} value={t}>{t}</option>
-                      ))}
-                    </select>
-                  </label>
-                  <label className="nl-filter-row">
-                    <span>Edited</span>
-                    <select value={p.filter.since} onChange={(e) => p.onFilter({ ...p.filter, since: e.target.value as NoteFilter["since"] })}>
-                      {(Object.keys(SINCE_LABELS) as NoteFilter["since"][]).map((k) => (
-                        <option key={k} value={k}>{SINCE_LABELS[k]}</option>
-                      ))}
-                    </select>
-                  </label>
-                  {filterActive && (
-                    <button className="btn btn-secondary btn-sm nl-filter-clear" onClick={() => { p.onFilter(NO_FILTER); close(); }}>
-                      Clear filters
-                    </button>
-                  )}
-                </div>
-              )}
-            </Dropdown>
-            <Dropdown trigger={<Icon name="sort" size={16} />} triggerClassName="nl-tool" align="right" title="Sort options">
-              {(close) => (
-                <>
-                  <div className="menu-heading">Sort by</div>
-                  {(Object.keys(SORT_LABELS) as SortMode[]).map((s) => (
-                    <MenuItem key={s} active={p.sort === s} onSelect={() => { p.onSort(s); close(); }}>
-                      {p.sort === s && <Icon name="check" size={14} />} {SORT_LABELS[s]}
-                    </MenuItem>
-                  ))}
-                </>
-              )}
-            </Dropdown>
-          </div>
+          {tools}
         </div>
+          </>
+        )}
         {p.isTrash && p.notes.length > 0 && <div className="nl-trash-note">Notes in Trash are deleted after 30 days</div>}
         {filterActive && (
           <div className="nl-filter-chips">
@@ -316,30 +398,36 @@ export default function NoteList(p: Props) {
               <>
                 <Icon name="note" size={40} />
                 <p>No notes here yet</p>
-                <span>{p.touch ? <>Tap <b>+</b> to create one</> : <>Click <b>+ New</b> to create one</>}</span>
+                <span>{p.touch ? <>Tap <b>New note</b> at the bottom to create one</> : <>Click <b>+ New</b> to create one</>}</span>
               </>
             )}
           </div>
         )}
-        {p.notes.map((n) => (
-          <NoteCard
-            key={n.id}
-            note={n}
-            selected={p.selectedId === n.id}
-            isTrash={p.isTrash}
-            date={p.sort === "created" ? n.createdAt : n.updatedAt}
-            notebook={p.showNotebook ? p.notebookName(n.notebookId) : null}
-            query={p.search.trim().toLowerCase()}
-            press={press}
-            onPick={pick}
-            now={p.now}
-          />
-        ))}
+        {touchList
+          ? groups.map((g) => (
+              <div key={g.label} className="nl-section">
+                <div className="nl-group-label">{g.label}</div>
+                <div className="nl-group">{g.notes.map(card)}</div>
+              </div>
+            ))
+          : p.notes.map(card)}
       </div>
       {p.onNewNote && (
-        <button className="fab" onClick={p.onNewNote} aria-label="New note">
-          <Icon name="plus" size={26} />
-        </button>
+        <div className="nl-bottombar">
+          <span className="nl-bottombar-side" />
+          {p.sync ? (
+            <button className={`nl-bottombar-status nl-sync-${p.sync.state}`} onClick={p.sync.onSync} title="Sync now">
+              {p.notes.length} {p.notes.length === 1 ? "note" : "notes"} · {p.sync.label.toLowerCase()}
+            </button>
+          ) : (
+            <span className="nl-bottombar-status">
+              {p.notes.length} {p.notes.length === 1 ? "note" : "notes"}
+            </span>
+          )}
+          <button className="nl-bottombar-btn" onClick={p.onNewNote} aria-label="New note" title="New note">
+            <Icon name="compose" size={24} />
+          </button>
+        </div>
       )}
     </section>
   );

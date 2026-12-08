@@ -175,6 +175,12 @@ User-facing docs, setup and build steps: **README.md**.
   light mode now: use `--sb-strong` / `--sb-active-text` / `--sb-hover-2`, never hard-coded #fff in sidebar/rail CSS.
   Selected note = soft teal + 3px teal bar. Type: list titles 14, snippets 13, meta 12, note title 28/700, body 16.
   Light/dark toggle = sun/moon button in the sidebar footer (`ThemeToggle`, sets light/dark; Settings → Theme keeps System).
+- Touch layouts (phone + unfolded list), Apple style (2026-12-08): note list = nav row (menu · filter · sort), large title
+  (34), search field (`onSearch`), inset grouped sections (`groupLabel`: Pinned / Today / Yesterday / Previous 7 / 30 days /
+  month / year; "Notes" when sorted by title), bottom bar (count · sync status, compose) — the floating + button is gone.
+  Open note on a phone: top bar back · star · share · more; meta line under the title (notebook picker · "10h" · #tags);
+  bottom bar checklist · Aa (shows the formatting toolbar) · attach (Picture / File / Audio / Web link) · tags (shows the
+  tag row) · new note. Both bottom bars hide while the keyboard is open (KeyboardBar takes over).
 ## Releasing
 - Git repo lives on the Windows PC only (`.git` is Dropbox-ignored). Commit + `git push` to `main` = release:
   GitHub Actions builds/signs Mac + Windows as `v0.1.<run>` (auto-update via `tauri-plugin-updater`, `latest.json` on GitHub releases),

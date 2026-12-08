@@ -19,6 +19,9 @@
   --sb-active-text: #0a6461;
   --sb-muted: #6e6e73;
   --sb-border: #dcdedc;
+  --grouped-bg: #f2f2f7;
+  --group-bg: #ffffff;
+  --fill: rgba(118, 118, 128, 0.12);
 
   --bg: #ffffff;
   --list-bg: #f7f7f6;
@@ -83,6 +86,9 @@
   --sb-active-text: #7fe0d9;
   --sb-muted: #98989f;
   --sb-border: #333336;
+  --grouped-bg: #1c1c1e;
+  --group-bg: #2c2c2e;
+  --fill: rgba(118, 118, 128, 0.24);
 
   --bg: #151517;
   --list-bg: #1e1e21;
@@ -817,17 +823,8 @@ html.vv-tracked .app { touch-action: manipulation; }
 .app.is-compact .notelist { position: relative; }
 .app.is-compact .nl-header { padding: calc(12px + env(safe-area-inset-top)) 16px 0 calc(16px + env(safe-area-inset-left)); }
 .app.is-compact .nl-card { padding: 14px 16px 14px calc(16px + env(safe-area-inset-left)); }
-.app.is-compact .nl-items { padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
 .nl-menu { width: 36px; height: 36px; margin-left: -6px; border-radius: var(--radius); display: grid; place-items: center; color: var(--text); }
 .nl-menu:active { background: var(--hover); }
-.fab {
-  position: absolute; right: 18px; bottom: calc(22px + env(safe-area-inset-bottom)); z-index: 40;
-  width: 58px; height: 58px; border-radius: 50%;
-  background: var(--green); color: #fff;
-  display: grid; place-items: center;
-  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.3);
-}
-.fab:active { transform: scale(0.94); }
 
 .app.is-compact .ep-topbar { height: auto; min-height: 50px; padding: env(safe-area-inset-top) calc(8px + env(safe-area-inset-right)) 0 4px; }
 .ep-back { display: flex; align-items: center; gap: 0; padding: 6px 8px 6px 2px; color: var(--green); font-size: 16px; font-weight: 600; }
@@ -863,7 +860,6 @@ html.vv-tracked .sheet-backdrop {
 /* Keyboard open: give the note all the room (the tag bar stays while you're typing a tag). */
 html.keyboard-open .app.is-compact .ep-footer:not(:has(.tag-input:focus)) { display: none; }
 html.keyboard-open .app.is-compact .ep-footer { padding-bottom: 6px; }
-html.keyboard-open .fab { display: none; }
 html.keyboard-open .app.is-compact .nl-items { padding-bottom: 16px; }
 html.keyboard-open .app.is-compact .ep-doc { padding-bottom: 24px; }
 
@@ -1375,3 +1371,67 @@ html[data-theme="dark"] .search-hit.is-current { background: #c07a00; box-shadow
 .sb-theme { width: 30px; height: 30px; border-radius: var(--radius); display: grid; place-items: center; color: var(--sb-muted); flex-shrink: 0; margin-left: auto; }
 .sb-theme:hover { background: var(--sb-hover); color: var(--sb-strong); }
 .sidebar { border-right: 1px solid var(--sb-border); }
+
+/* ===== Touch layouts, Apple style (2026-12-08, from the design canvas) ===== */
+/* Note list: large title, search field, inset grouped sections, bottom bar (no floating + button). */
+.app.is-compact .notelist { background: var(--grouped-bg); position: relative; }
+.app.is-compact .nl-header.is-touch { border-bottom: 0; padding: calc(2px + env(safe-area-inset-top)) 16px 4px calc(16px + env(safe-area-inset-left)); }
+.nl-navrow { display: flex; align-items: center; justify-content: space-between; height: 44px; }
+.nl-navrow .nl-tools { gap: 0; }
+.nl-header.is-touch .nl-menu, .nl-header.is-touch .nl-tool { color: var(--green); }
+.nl-large { margin: 0 0 10px; font-family: var(--font-display); font-size: 34px; line-height: 41px; font-weight: 700; letter-spacing: -0.01em; color: var(--text-strong); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nl-search { display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 10px; border-radius: 10px; background: var(--fill); color: var(--text-3); }
+.nl-search input { flex: 1; min-width: 0; border: 0; outline: none; background: none; font-size: 17px; color: var(--text-strong); -webkit-appearance: none; appearance: none; }
+.nl-search input::-webkit-search-cancel-button { display: none; }
+.nl-search-clear { width: 28px; height: 28px; display: grid; place-items: center; color: var(--text-3); }
+.app.is-compact .nl-items { padding-bottom: 24px; }
+.nl-section { padding: 0 16px 0 calc(16px + env(safe-area-inset-left)); }
+.nl-group-label { padding: 18px 4px 7px; font-size: 13px; font-weight: 600; letter-spacing: 0.03em; text-transform: uppercase; color: var(--text-3); }
+.nl-group { background: var(--group-bg); border-radius: 12px; overflow: hidden; }
+.app.is-compact .nl-group .nl-card { padding: 10px 16px; border-bottom: 0; border-top: 1px solid var(--border); }
+.app.is-compact .nl-group .nl-card:first-child { border-top: 0; }
+.app.is-compact .nl-group .nl-card-title { font-size: 17px; }
+.app.is-compact .nl-group .nl-card-snippet { margin-top: 2px; font-size: 15px; line-height: 19px; height: 38px; }
+.app.is-compact .nl-group .nl-card-meta { margin-top: 3px; font-size: 13px; }
+.app.is-compact .nl-group .nl-thumb { width: 60px; height: 60px; }
+.app.is-compact .nl-group .nl-card.is-selected { background: var(--green-soft); box-shadow: none; }
+.app.is-phone .nl-group .nl-card.is-selected { background: none; }
+.app.is-phone .ep-topbar .dropdown .ep-icon-btn { color: var(--green); }
+.nl-bottombar {
+  flex-shrink: 0; display: flex; align-items: center; justify-content: space-between;
+  min-height: 49px; padding: 2px 8px env(safe-area-inset-bottom) calc(8px + env(safe-area-inset-left));
+  border-top: 1px solid var(--border); background: var(--grouped-bg);
+}
+.nl-bottombar-side { width: 44px; }
+.nl-bottombar-status { font-size: 13px; color: var(--text-3); padding: 6px 8px; border-radius: 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.nl-bottombar-btn { width: 44px; height: 44px; display: grid; place-items: center; color: var(--green); border-radius: 10px; }
+.nl-bottombar-btn:active, .nl-bottombar-status:active { background: var(--fill); }
+html.keyboard-open .nl-bottombar { display: none; }
+
+/* Open note on a phone: slim top bar (back · star · share · more), meta line under the title,
+   bottom bar (checklist · text style · attach · tags · new note). Toolbar and tag row open from it. */
+.app.is-phone .ep-topbar .ep-icon-btn { color: var(--green); }
+.app.is-phone .ep-topbar .ep-icon-btn.is-starred { color: var(--star); }
+.app.is-phone .ep-title { font-size: 28px; line-height: 34px; }
+.ep-meta { display: flex; align-items: center; gap: 6px; margin: -6px 0 16px; font-size: 13px; color: var(--text-3); white-space: nowrap; overflow: hidden; }
+.ep-meta .dropdown { display: flex; min-width: 0; }
+.ep-meta-nb { display: inline-flex; align-items: center; gap: 4px; height: 28px; color: var(--text-2); font-size: 13px; min-width: 0; }
+.ep-meta-nb span { overflow: hidden; text-overflow: ellipsis; }
+.ep-meta-tags { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--text-2); font-size: 13px; height: 28px; }
+.ep-footer.is-collapsed { display: none; }
+.ep-bottombar {
+  position: relative; flex-shrink: 0; display: flex; align-items: center; justify-content: space-around;
+  min-height: 49px; padding: 2px 8px env(safe-area-inset-bottom);
+  border-top: 1px solid var(--border); background: var(--bg);
+}
+.ep-bb-btn { width: 44px; height: 44px; display: grid; place-items: center; color: var(--green); border-radius: 10px; }
+.ep-bb-btn.is-on, .ep-bb-btn:active { background: var(--green-soft); }
+.ep-attach {
+  position: absolute; bottom: calc(100% + 8px); left: 50%; transform: translateX(-50%); z-index: 20;
+  min-width: 230px; padding: 6px; display: flex; flex-direction: column;
+  background: var(--surface); border-radius: 13px; box-shadow: var(--shadow-pop);
+}
+.ep-attach button { display: flex; align-items: center; gap: 12px; height: 44px; padding: 0 12px; border-radius: 8px; font-size: 16px; color: var(--text); text-align: left; }
+.ep-attach button:active { background: var(--hover); }
+.ep-attach .icon { color: var(--green); }
+html.keyboard-open .ep-bottombar { display: none; }
