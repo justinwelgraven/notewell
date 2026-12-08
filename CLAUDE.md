@@ -117,7 +117,7 @@ User-facing docs, setup and build steps: **README.md**.
   Gaps right before/after the block are `stay` gaps (drop = no change). ALL drag visuals go in a temporary <style> with
   `:nth-child` selectors (`selectorFor`): ProseMirror undoes style/class changes made directly on its DOM. Positions are
   measured once at drag start; scrolling is accounted for by the scroll delta, never by re-measuring (transforms would skew it).
-  (Touch code — 28×34 grip, touchstart preventDefault to keep the iPhone keyboard open — is still there but unused while touch is off.)
+  On touch screens the drag plugin isn't created at all (its touch code was removed 2026-12-08).
 - Collapsible sections (`editor/FoldSections.ts`): heading attr `collapsed` (saved + synced, `data-collapsed`); section =
   top-level blocks up to the next heading of same/higher level, hidden by node decorations (`.is-folded`). Chevron widget in
   the heading's left margin (grip sits further left on headings). Cursor landing inside a folded section opens it
@@ -142,9 +142,10 @@ User-facing docs, setup and build steps: **README.md**.
   stamps cleared when nothing is ticked. Items ticked before stamping can't know their old place (go after the unticked ones). Keyboard tick keeps the cursor in the item.
 - Drag grab area: the whole margin left of a block (from the note column's edge to the text), grip icon at its right end.
   Press without moving (<4px) = click → cursor to the start of that block (as clicking the margin did before).
+- Rarely opened screens load on demand (`lazy` in App.tsx: ShortcutsDialog, QuickSwitcher, DropboxCodeDialog,
+  HistoryDialog, ReviewLinks, ReminderDialog, FindReferences; inside one `<Suspense fallback={null}>`); pdf.js too.
+  The rest of the 1 MB bundle is React, TipTap/ProseMirror and the app itself (measured 2026-12-08).
 - Safety net: `components/ErrorBoundary.tsx` around the whole app (main.tsx) and around the open note (App.tsx).
-- Web: the side-status-bar check measures the page (forces layout), so it runs only on rotate/fold/resize/reopen, not on
-  scroll/typing (viewport.ts `checkSideStatus`).
 - Window keystroke tests: don't send keystrokes to the desktop app with SendKeys — they can land in the user's active window. Use the browser preview for UI/key tests.
 
 - Batch of 2026-12-05 (Evernote/Notion/Obsidian ideas):
@@ -195,18 +196,10 @@ User-facing docs, setup and build steps: **README.md**.
   Rust: mobile `run()` = opener only; window/tray/quick-note code is `#[cfg(desktop)]`; keyring is a common dep (iOS Keychain).
   Capabilities: `default.json` is desktop-only (`platforms`), `mobile.json` + `tauri.ios.conf.json` for iOS; CI deletes
   default.json before the iOS build. "[no ios]" in a commit message skips it.
-- **iPhone Duo** (Apple HIG "Designing for iPhone Duo", 2026-09-09; outer display 466×678 pt, inner 669×951 pt):
-  `duoDisplay()` in viewport.ts: touch + iPhone UA (or Duo screen size) + window ratio < 1.75; shortest window side
-  380–520 = outer, 600–720 = inner (window, not `screen`: iOS has reported the outer size while unfolded). Settings → bottom
-  shows "duo … · controls side/bars" for checking on the device. `html.side-controls` = outer display (any orientation)
-  or inner display sideways → toolbars move to a column on the trailing (right) edge under the status bar
-  (`--col-w`, `--col-top`; 168px under the side status strip when folded upright): the note's top bar (Back, star,
-  share, ⋯) at the top, the bottom bar (checklist, Aa, attach, tags, new) at the bottom; on the outer display the note
-  list's menu/filter/sort + compose go there too. Inner display upright keeps horizontal bars; the note list keeps its
-  own controls above it on the inner display (HIG: controls stay with the content they affect). Touch screens never get
-  the desktop "wide" layout. iPhone app extras (`src-tauri/src/ios.rs`): WKContentView `inputAccessoryView` → nil
-  (no iOS ↑ ↓ ✓ bar), no page bounce, `ios_set_theme` (status bar follows the app theme; `html.native-ios` hides the
-  scrim). Tested only with emulated screen sizes in Chromium, not on a real Duo.
+- **iPhone Duo**: handled by the native frame (iOS places the status bar and puts the toolbars on the side itself).
+  The Safari Home Screen workarounds for the Duo (side status strip `side-status`, side toolbar column `side-controls`,
+  `duo-outer`, `duoDisplay()`) were removed on 2026-12-08 (Justin: done with the Home Screen version). iPhone app extras
+  (`src-tauri/src/ios.rs`): no page bounce, `ios_set_theme` (light / dark / system), pending notewell:// links.
 - **Native iPhone frame** (2026-12-08, Justin chose "native frame, web editor"): `src-tauri/native-ios` = Tauri iOS plugin
   `notewell-native` (Swift, `ios/Sources/NotewellNativePlugin.swift`): on `start` it replaces the window's root with a
   SwiftUI `NavigationSplitView` — native sidebar (places/notebooks/tags/tools), inset-grouped note list (sections,
@@ -260,16 +253,13 @@ User-facing docs, setup and build steps: **README.md**.
 - Desktop: one-row toolbar (font choice removed; text size / align / indent in ⋯ More), "Text size & margins" panel, right-click note menu.
 - Web/iPhone: phone + unfolded layouts, keyboard formatting bar, edge-swipe, pull-to-sync, long-press menu, icon rail, sync line,
   Dropbox sign-in by pasting a code in the Home Screen app, "new version → Reload" notice, note text 15px / 14.5px.
-- **Open issue (iPhone Duo, Home Screen app):** after rotating while unfolded, iOS shrinks the app's window by 82pt (= safe-area top,
+- **Old issue (iPhone Duo, Home Screen app; that version is no longer maintained, the native app replaced it):** after rotating while unfolded, iOS shrinks the app's window by 82pt (= safe-area top,
   subtracted twice) and clips anything below it: an empty band at the bottom. Readings in that state: inner/client/visual/svh/dvh 869,
   vh/lvh 951, screen 466×678, safe top 82 / bottom 34. Tried and **didn't work**: sizing to lvh (content clipped), auto-reload (still
   stale + flashing), remembered heights, status bar `black` (the Duo then put the app's top under the status-bar icons with inset 0).
   Now: `black-translucent` + safe-area insets + `.status-scrim` (dark strip behind the status bar). Fold/unfold or reopening resets it.
   Also tried (2026-11-26) and **didn't work**: rewriting the viewport meta after rotating to make WebKit recalculate (Justin:
   "still there"). Conclusion: an iOS bug in the Home Screen web view; not fixable from the page — don't retry these.
-- iPhone Duo **folded upright**: the status bar is a vertical strip on the right (~75 pt wide, ~75–160 pt from the top) and iOS
-  reports no inset. Detected as "Home Screen app + upright + touch + safe top 0" → `html.side-status` (viewport.ts); CSS gives
-  the note list a clear right column and the note's topbar/toolbar right padding. (A tall header instead = big gap on top: rejected.)
 - Sync merges notes edited on two devices (`src/sync/threeWay.ts`, base = last-synced Dropbox revision); pulls immediately on
   visibility/focus/online. Merge cases were tested in the browser, not yet with two real devices.
 - Phone, keyboard open: the note's top bar (`.ep-topbar`) is hidden so the text gets ~2 more lines (Justin, folded Duo,

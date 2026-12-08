@@ -142,45 +142,6 @@ function placeCaret(screenY: number | null) {
   if (Math.abs(delta) > 1) scroller.scrollTop += delta;
 }
 
-/**
- * Status bar on the side (iPhone Duo folded, upright, Home Screen app): the clock and network icons sit
- * in a vertical strip in the top-right corner, and iOS reports no safe-area inset for it. A normal
- * iPhone always reports a top inset there, so "Home Screen app, upright, touch, top inset 0" means
- * this strip: html.side-status then keeps the top-right corner clear (styles.css).
- */
-function sideStatusStrip(envTop: number): boolean {
-  return envTop === 0 && isHomeScreen() && isPortrait() && matchMedia("(pointer: coarse)").matches;
-}
-
-/**
- * iPhone Duo (Apple HIG "Designing for iPhone Duo", 2026-09): on the OUTER display (466 × 678 pt, folded) and on the
- * INNER display (669 × 951 pt) held sideways, toolbars / tab bars sit in a column on the trailing (right) edge, under
- * the status bar; only the inner display upright keeps horizontal bars. html.side-controls switches the note list's
- * and the note's bars into that column (styles.css). Screen size in points tells the two displays apart.
- */
-export function duoDisplay(): "outer" | "inner" | null {
-  const a = Math.min(screen.width, screen.height);
-  const b = Math.max(screen.width, screen.height);
-  const near = (x: number, y: number) => Math.abs(a - x) <= 2 && Math.abs(b - y) <= 2;
-  // The window size decides (iOS has reported the outer display's screen size while unfolded); the screen size only
-  // confirms it's a Duo. Both Duo displays are far squarer (~1.45:1) than other iPhones (~2.2:1).
-  const w = window.innerWidth;
-  const h = window.innerHeight;
-  const short = Math.min(w, h);
-  const ratio = Math.max(w, h) / Math.max(1, short);
-  const duoScreen = near(466, 678) || near(669, 951) || near(678, 466) || near(951, 669);
-  const squarePhone = matchMedia("(pointer: coarse)").matches && ratio < 1.75 && (duoScreen || /iPhone/.test(navigator.userAgent));
-  if (!squarePhone) return null;
-  if (short >= 380 && short <= 520) return "outer";
-  if (short >= 600 && short <= 720) return "inner";
-  return null;
-}
-function wantsSideControls(): boolean {
-  if (!matchMedia("(pointer: coarse)").matches) return false;
-  const duo = duoDisplay();
-  return duo === "outer" || (duo === "inner" && window.innerWidth > window.innerHeight);
-}
-
 export function trackVisibleViewport() {
   const root = document.documentElement;
   const vv = window.visualViewport;
@@ -279,31 +240,12 @@ export function trackVisibleViewport() {
     { passive: true },
   );
 
-  // Where the status bar sits (iPhone Duo folded upright: on the side). Measuring it makes Safari
-  // recalculate the layout, so it's done only when that can change — turning/folding the phone,
-  // reopening the app, a window resize — never on every scroll or keystroke.
-  const checkSideStatus = () => {
-    // iPhone app with the native frame: iOS places the status bar and toolbars itself, the page only shows the note.
-    const native = root.classList.contains("native-shell");
-    const side = !native && sideStatusStrip(cssLength("env(safe-area-inset-top, 0px)", "paddingTop") ?? 0);
-    if (root.classList.contains("side-status") !== side) root.classList.toggle("side-status", side);
-    const controls = !native && (wantsSideControls() || root.dataset.sideControls === "force");
-    if (root.classList.contains("side-controls") !== controls) root.classList.toggle("side-controls", controls);
-    const outer = !native && duoDisplay() === "outer";
-    if (root.classList.contains("duo-outer") !== outer) root.classList.toggle("duo-outer", outer);
-  };
-
   vv?.addEventListener("resize", update);
   vv?.addEventListener("scroll", update);
-  window.addEventListener("resize", () => {
-    update();
-    checkSideStatus();
-  });
+  window.addEventListener("resize", update);
   // iOS reports the final size a little after rotating / folding: measure again shortly after.
   const settle = () => {
     update();
-    checkSideStatus();
-    setTimeout(checkSideStatus, 700);
     setTimeout(update, 250);
     setTimeout(update, 700);
     setTimeout(update, 1500);
@@ -323,7 +265,6 @@ export function trackVisibleViewport() {
   // Safety net: re-check every second while visible (only writes when something changed).
   setInterval(() => document.visibilityState === "visible" && update(), 1000);
   update();
-  checkSideStatus();
 }
 
 export type LayoutMode = "phone" | "tablet" | "wide";

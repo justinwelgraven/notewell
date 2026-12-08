@@ -1,21 +1,7 @@
 //! iPhone app only (Tauri iOS shell, sideloaded with AltStore): small native touches the web version can't do.
 
-use objc2::runtime::{AnyClass, AnyObject, Imp, Sel};
-use objc2::{class, msg_send, sel};
-
-/// Removes iOS's own ↑ ↓ ✓ bar above the keyboard (WebKit's "form accessory" view), so only Notewell's
-/// formatting bar sits there. WKContentView's `inputAccessoryView` is made to return nil for the whole app.
-pub fn hide_keyboard_accessory() {
-    unsafe extern "C-unwind" fn no_accessory(_this: *mut AnyObject, _cmd: Sel) -> *mut AnyObject {
-        std::ptr::null_mut()
-    }
-    let Some(cls) = AnyClass::get(c"WKContentView") else { return };
-    let Some(method) = cls.instance_method(sel!(inputAccessoryView)) else { return };
-    unsafe {
-        let imp: Imp = std::mem::transmute(no_accessory as unsafe extern "C-unwind" fn(*mut AnyObject, Sel) -> *mut AnyObject);
-        method.set_implementation(imp);
-    }
-}
+use objc2::runtime::AnyObject;
+use objc2::{class, msg_send};
 
 /// No rubber-band bounce of the whole page (the note list and the note scroll by themselves).
 pub fn calm_webview(window: &tauri::WebviewWindow) {

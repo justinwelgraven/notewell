@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { duoDisplay, extraReadings, heightReadings, layoutMode } from "../lib/viewport";
+import { extraReadings, heightReadings, layoutMode } from "../lib/viewport";
 import { isNativeIOS, isTauri } from "../lib/storage";
 import { nativeStatus } from "../lib/nativeShell";
 
@@ -27,9 +27,9 @@ export default function ScreenInfo() {
           <br />
           heights: app {app ? Math.round(app.height) : "?"} · inner {r.inner} · client {r.client} · visual {r.visual ?? "–"} · screen {x.screen}
           <br />
-          css: vh {x.vh} · svh {x.svh} · lvh {x.lvh} · dvh {x.dvh} · safe top {x.safeTop} · bottom {x.safeBottom} · status {document.documentElement.classList.contains("side-status") ? "side" : "top"} · layout {layoutMode()}
+          css: vh {x.vh} · svh {x.svh} · lvh {x.lvh} · dvh {x.dvh} · safe top {x.safeTop} · bottom {x.safeBottom} · layout {layoutMode()}
           <br />
-          duo {duoDisplay() ?? "no"} · controls {document.documentElement.classList.contains("side-controls") ? "side" : "bars"} · window{" "}
+          window{" "}
           {window.innerWidth}×{window.innerHeight} · {navigator.userAgent.replace(/^Mozilla\/5\.0 /, "").slice(0, 60)}
         </div>
       )}

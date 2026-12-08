@@ -451,7 +451,6 @@ pub fn run() {
         .manage(ios::PendingUrls::default())
         .invoke_handler(tauri::generate_handler![ios::ios_set_theme, ios::ios_pending_urls])
         .setup(|app| {
-            ios::hide_keyboard_accessory();
             if let Some(w) = app.get_webview_window("main") {
                 ios::calm_webview(&w);
             }

@@ -1,6 +1,6 @@
 /**
  * Reorder blocks by dragging. A grip appears left of the block (or list item) under the pointer. Not on
- * touch screens (phone web app): there the grip is never shown. Dragging it shows a line where the block will land.
+ * touch screens (phone, iPhone app): no grip at all there. Dragging it shows a line where the block will land.
  *  - A list item moves between list items (any list of the same kind, any depth, its sub-items go along);
  *    dropped between ordinary blocks it becomes a new list of its own.
  *  - Any other block moves between top-level blocks. A collapsed heading takes its whole section along.
@@ -313,9 +313,6 @@ class DragView {
     document.body.append(this.handle, this.line);
 
     this.handle.addEventListener("pointerdown", this.onDown);
-    // iPhone: touching the grip must not take focus from the note — the keyboard would close and the
-    // whole page would shift under the finger mid-drag.
-    this.handle.addEventListener("touchstart", (e) => e.preventDefault(), { passive: false });
     this.handle.addEventListener("mousedown", (e) => e.preventDefault());
     window.visualViewport?.addEventListener("resize", this.onScroll);
     this.handle.addEventListener("mouseenter", () => clearTimeout(this.hideTimer));
@@ -338,7 +335,6 @@ class DragView {
   }
 
   place(b: Block | null) {
-    if (isTouch) b = null; // no dragging on phones / touch screens (Justin, 2026-12-03)
     this.current = b;
     const el = b && this.view.editable ? domOf(this.view, b.pos) : null;
     if (!b || !el || !el.offsetParent) {
@@ -379,7 +375,7 @@ class DragView {
   }
 
   onHover = (e: MouseEvent) => {
-    if (isTouch || this.dragging || this.pending) return;
+    if (this.dragging || this.pending) return;
     const editRect = this.view.dom.getBoundingClientRect();
     const sc = this.getScroller();
     const colLeft = sc ? sc.getBoundingClientRect().left : editRect.left - 60;
@@ -398,18 +394,14 @@ class DragView {
       this.track();
       return;
     }
-    if (isTouch) this.update(this.view);
-    else this.handle.classList.remove("is-shown");
+    this.handle.classList.remove("is-shown");
   };
 
-  /** Called on every editor update (touch: follow the cursor's block). */
+  /** Called on every editor update. */
   update(view: EditorView) {
     this.view = view;
     if (this.dragging) return;
-    if (isTouch) {
-      if (view.hasFocus()) this.place(blockAtPos(view.state.doc, view.state.selection.head));
-      else this.place(null);
-    } else if (this.current) {
+    if (this.current) {
       // Positions may have shifted: re-find the block under the handle next time the mouse moves.
       const n = view.state.doc.nodeAt(this.current.pos);
       if (n !== this.current.node) this.handle.classList.remove("is-shown");
@@ -635,7 +627,8 @@ export const BlockDrag = Extension.create({
     return [
       new Plugin({
         key: new PluginKey("blockDrag"),
-        view: (view) => new DragView(view),
+        // Touch screens (phone, iPhone app): no dragging at all (Justin found it too fiddly, 2026-12-03).
+        view: (view) => (isTouch ? {} : new DragView(view)),
       }),
     ];
   },

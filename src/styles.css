@@ -467,7 +467,6 @@ body.is-resizing iframe { pointer-events: none; }
 .block-grip { position: absolute; right: 0; top: var(--grip-top, 0px); width: 20px; height: 22px; border-radius: 5px; display: grid; place-items: center; opacity: .7; }
 .block-handle:hover .block-grip { opacity: 1; background: var(--hover, rgba(127,127,127,.12)); color: var(--text); }
 .block-handle { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
-@media (hover: none) { .block-handle { width: 28px; height: 34px; } .block-handle.is-shown { opacity: .55; } }
 
 body.is-block-dragging, body.is-block-dragging * { cursor: grabbing !important; user-select: none !important; -webkit-user-select: none !important; }
 body.is-block-dragging .block-handle { opacity: 0; } /* the lifted block is the feedback */
@@ -951,18 +950,6 @@ html.keyboard-open .app.is-compact .kb-bar { padding-left: calc(6px + env(safe-a
 .app.is-compact .tag-chip button { min-width: 28px; min-height: 28px; }
 .app.is-compact .modal { max-height: calc(var(--app-height, 100dvh) - env(safe-area-inset-top) - 24px); overflow-y: auto; }
 
-/* iPhone Duo folded upright (Home Screen app): the clock / network icons are a vertical strip in the
-   right edge (about 75 pt wide, roughly 75–160 pt from the top) that iOS doesn't report as unsafe;
-   html.side-status comes from src/lib/viewport.ts. Like a sideways iPhone's side safe area: the note
-   list keeps a clear column on the right, and the note's top bars keep their buttons out of it. */
-html.side-status { --side-w: 84px; }
-html.side-status .app.is-phone .nl-header.is-touch,
-html.side-status .app.is-phone .ep-topbar,
-html.side-status .app.is-phone .toolbar { padding-right: var(--side-w); }
-/* The note's title and its notebook / time / tags line sit right where the strip is. */
-html.side-status .app.is-phone .ep-title,
-html.side-status .app.is-phone .ep-meta { padding-right: calc(var(--side-w) - 18px); }
-
 /* ---- Sync status + pull-to-sync in the note list ---- */
 .nl-count { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .nl-sync { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--text-3); padding: 2px 6px; border-radius: 10px; white-space: nowrap; }
@@ -1176,7 +1163,6 @@ html.vv-tracked .review { top: var(--app-top, 0px); bottom: auto; height: var(--
   .review-head .review-title { min-width: 0; }
   .review-head .review-title h2 { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 }
-html.side-status .review-head { padding-right: var(--side-w); }
 
 /* ---- Find references (components/FindReferences.tsx) ---- */
 .refs-body { flex: 1; min-height: 0; display: flex; }
@@ -1469,71 +1455,6 @@ html.native-ios .nl-navrow, html.native-ios .ep-topbar, html.native-ios .kb-bar 
 .app.is-tablet .note-body { font-size: 16px; }
 .app.is-tablet .ep-topbar { padding-right: calc(14px + env(safe-area-inset-right)); }
 .app.is-tablet .ep-footer { padding-right: calc(20px + env(safe-area-inset-right)); padding-bottom: calc(8px + env(safe-area-inset-bottom)); }
-
-/* ===== iPhone Duo: controls in a column on the trailing edge (Apple HIG "Designing for iPhone Duo") =====
-   html.side-controls (viewport.ts): outer display (folded) in any orientation, inner display sideways.
-   The column holds the status bar at the top, then navigation (Back / menu) and the note's actions, and the
-   bottom-bar actions (checklist, text style, attach, tags, new note) stay at the bottom of the column.
-   Content keeps the full height. On the inner display the note list keeps its own controls above it
-   (controls stay with the content they affect); only the note's controls move to the edge. */
-html.side-controls { --col-w: calc(64px + env(safe-area-inset-right)); --col-top: calc(8px + env(safe-area-inset-top)); }
-html.side-controls.duo-outer { --col-w: calc(84px + env(safe-area-inset-right)); }
-/* Outer display upright: the clock / network icons sit at the top of the column (≈ 75–160 pt). */
-html.side-controls.side-status { --col-top: 168px; }
-
-/* The note */
-html.side-controls .app.is-compact .editor-pane { position: relative; padding-right: var(--col-w); }
-html.side-controls .app.is-compact .ep-topbar,
-html.side-controls .app.is-compact .ep-bottombar {
-  position: absolute; right: 0; width: var(--col-w); z-index: 5;
-  flex-direction: column; justify-content: flex-start; align-items: center; gap: 4px;
-  min-height: 0; height: auto; border: 0; background: var(--grouped-bg);
-  padding: 0 env(safe-area-inset-right) 0 0;
-}
-html.side-controls .app.is-compact .ep-topbar { top: 0; padding-top: var(--col-top); }
-html.side-controls .app.is-compact .ep-bottombar { bottom: 0; justify-content: flex-end; padding-bottom: calc(10px + env(safe-area-inset-bottom)); }
-html.side-controls .app.is-compact .editor-pane::after {
-  content: ""; position: absolute; top: 0; bottom: 0; right: 0; width: var(--col-w); background: var(--grouped-bg);
-  border-left: 1px solid var(--border); z-index: 4; pointer-events: none;
-}
-html.side-controls .app.is-compact .ep-topbar-left,
-html.side-controls .app.is-compact .ep-topbar-right { flex-direction: column; gap: 4px; }
-html.side-controls .app.is-compact .ep-back span { display: none; }
-html.side-controls .app.is-compact .ep-back { width: 44px; justify-content: center; padding: 0; }
-html.side-controls .app.is-compact .ep-topbar .margin-control,
-html.side-controls .app.is-compact .ep-topbar-left > .ep-icon-btn:not(.ep-back) { display: none; }
-html.side-controls .app.is-compact .ep-attach { left: auto; right: calc(var(--col-w) + 8px); bottom: 10px; transform: none; }
-html.side-controls .app.is-compact .ep-scroll { padding-top: env(safe-area-inset-top); }
-/* The keyboard takes no height from the column: the note's buttons stay put while typing. */
-html.keyboard-open.side-controls .app.is-compact .ep-topbar { display: flex; }
-html.side-controls .app.is-compact .dropdown-panel.align-right { right: auto; left: auto; }
-
-/* The note list on the outer display (one screen at a time): its controls go to the column too. */
-html.side-controls.duo-outer .app.is-phone .notelist { padding-right: var(--col-w); }
-html.side-controls.duo-outer .app.is-phone .notelist::after {
-  content: ""; position: absolute; top: 0; bottom: 0; right: 0; width: var(--col-w); background: var(--grouped-bg);
-  border-left: 1px solid var(--border); pointer-events: none;
-}
-html.side-controls.duo-outer .app.is-phone .nl-navrow {
-  position: absolute; top: 0; right: 0; width: var(--col-w); z-index: 5; height: auto;
-  flex-direction: column; justify-content: flex-start; gap: 4px; padding-top: var(--col-top);
-}
-html.side-controls.duo-outer .app.is-phone .nl-navrow .nl-tools { flex-direction: column; gap: 4px; }
-html.side-controls.duo-outer .app.is-phone .nl-navrow .nl-menu { margin: 0; }
-html.side-controls.duo-outer .app.is-phone .nl-header.is-touch { padding-top: calc(10px + env(safe-area-inset-top)); padding-right: 16px; }
-html.side-controls.duo-outer .app.is-phone .nl-section { padding-right: 16px; }
-html.side-controls.duo-outer .app.is-phone .nl-bottombar {
-  position: absolute; right: 0; bottom: 0; width: var(--col-w); z-index: 5; flex-direction: column;
-  border: 0; background: none; padding: 0 0 calc(10px + env(safe-area-inset-bottom));
-}
-html.side-controls.duo-outer .app.is-phone .nl-bottombar-side,
-html.side-controls.duo-outer .app.is-phone .nl-bottombar-status { display: none; }
-/* With the column in place the older "keep the strip clear" padding isn't needed. */
-html.side-controls.side-status .app.is-phone .nl-header.is-touch,
-html.side-controls.side-status .app.is-phone .ep-topbar,
-html.side-controls.side-status .app.is-phone .ep-title,
-html.side-controls.side-status .app.is-phone .ep-meta { padding-right: 0; }
-html.side-controls.side-status .app.is-phone .toolbar { padding-right: 6px; }
 
 /* ===== iPhone app with the native frame (html.native-shell, 2026-12-08) =====
    SwiftUI draws the sidebar, list, search and toolbars (also on the side on iPhone Duo); the page only shows the

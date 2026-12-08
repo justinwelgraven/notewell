@@ -1,5 +1,5 @@
 import { fromIso } from "./lib/dates";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { AppData, Note, NoteFilter, SortMode, View } from "./types";
 import { isNativeIOS, isTauri, loadData, onAppClose, openQuickNote, saveData } from "./lib/storage";
 import { listen } from "@tauri-apps/api/event";
@@ -26,9 +26,6 @@ import {
   type DropboxStatus,
 } from "./sync/dropbox";
 import { dedupeStarterNotebooks, removeNotes } from "./sync/merge";
-import ShortcutsDialog from "./components/ShortcutsDialog";
-import QuickSwitcher from "./components/QuickSwitcher";
-import DropboxCodeDialog from "./components/DropboxCodeDialog";
 import NoteActions from "./components/NoteActions";
 import Rail from "./components/Rail";
 import { syncLabel } from "./components/Sidebar";
@@ -38,12 +35,16 @@ import { setNativeKeyboard, useLayoutMode } from "./lib/viewport";
 import { saveFile } from "./lib/storage";
 import { makeBackup, makeMarkdown, restoreBackup } from "./lib/backup";
 import type { BackupUi } from "./components/Sidebar";
-import HistoryDialog from "./components/HistoryDialog";
-import ReviewLinks from "./components/ReviewLinks";
-import ReminderDialog from "./components/ReminderDialog";
-import FindReferences from "./components/FindReferences";
 import { collectionNames, markInNotewell, type Bookmark } from "./lib/raindrop";
 import ErrorBoundary from "./components/ErrorBoundary";
+// Screens and dialogs that are opened now and then load when first opened, so the app starts with less to read.
+const ShortcutsDialog = lazy(() => import("./components/ShortcutsDialog"));
+const QuickSwitcher = lazy(() => import("./components/QuickSwitcher"));
+const DropboxCodeDialog = lazy(() => import("./components/DropboxCodeDialog"));
+const HistoryDialog = lazy(() => import("./components/HistoryDialog"));
+const ReviewLinks = lazy(() => import("./components/ReviewLinks"));
+const ReminderDialog = lazy(() => import("./components/ReminderDialog"));
+const FindReferences = lazy(() => import("./components/FindReferences"));
 import { linkedNoteIds, setCurrentNoteForLinks, setNoteLinkSource } from "./editor/NoteLink";
 import { setRaindropNotesSource, useRaindropConnected } from "./lib/raindrop";
 import { getPrefs, setPrefs, usePrefs } from "./lib/prefs";
@@ -934,7 +935,7 @@ export default function App() {
     startNative((a) => nativeAction.current(a)).then((ok) => {
       if (!live || !ok) return;
       document.documentElement.classList.add("native-shell");
-      window.dispatchEvent(new Event("resize")); // drop the page's own side column / status strip room
+      window.dispatchEvent(new Event("resize")); // the page now just fills the native frame's note area
       applyDynamicType();
       setNativeShell(true);
       setMobilePane("editor");
@@ -1493,6 +1494,7 @@ export default function App() {
             />
           );
         })()}
+      <Suspense fallback={null}>
       {awaitingCode && pendingCodeSignIn() && (
         <DropboxCodeDialog
           url={pendingCodeSignIn()!.url}
@@ -1564,6 +1566,7 @@ export default function App() {
           }}
         />
       )}
+      </Suspense>
       {dialog?.kind === "newNotebook" && (
         <PromptDialog
           title="Create new notebook"
