@@ -925,6 +925,7 @@ export default function App() {
     startNative((a) => nativeAction.current(a)).then((ok) => {
       if (!live || !ok) return;
       document.documentElement.classList.add("native-shell");
+      window.dispatchEvent(new Event("resize")); // drop the page's own side column / status strip room
       setNativeShell(true);
       setMobilePane("editor");
     });

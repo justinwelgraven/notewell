@@ -323,6 +323,9 @@ struct EditorColumn: View {
 
   var body: some View {
     EditorView(host: host)
+      // Edge to edge top and bottom (the page pads itself with the safe-area insets); the side with the
+      // toolbar column (iPhone Duo) stays clear.
+      .ignoresSafeArea(.container, edges: .vertical)
       .ignoresSafeArea(.keyboard)
       .navigationTitle("")
       .navigationBarTitleDisplayMode(.inline)

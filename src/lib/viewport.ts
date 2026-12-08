@@ -269,11 +269,13 @@ export function trackVisibleViewport() {
   // recalculate the layout, so it's done only when that can change — turning/folding the phone,
   // reopening the app, a window resize — never on every scroll or keystroke.
   const checkSideStatus = () => {
-    const side = sideStatusStrip(cssLength("env(safe-area-inset-top, 0px)", "paddingTop") ?? 0);
+    // iPhone app with the native frame: iOS places the status bar and toolbars itself, the page only shows the note.
+    const native = root.classList.contains("native-shell");
+    const side = !native && sideStatusStrip(cssLength("env(safe-area-inset-top, 0px)", "paddingTop") ?? 0);
     if (root.classList.contains("side-status") !== side) root.classList.toggle("side-status", side);
-    const controls = wantsSideControls() || root.dataset.sideControls === "force";
+    const controls = !native && (wantsSideControls() || root.dataset.sideControls === "force");
     if (root.classList.contains("side-controls") !== controls) root.classList.toggle("side-controls", controls);
-    const outer = duoDisplay() === "outer";
+    const outer = !native && duoDisplay() === "outer";
     if (root.classList.contains("duo-outer") !== outer) root.classList.toggle("duo-outer", outer);
   };
 
