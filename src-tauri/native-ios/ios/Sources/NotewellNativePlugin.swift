@@ -225,6 +225,19 @@ struct EditorView: UIViewRepresentable {
 
 // MARK: - Views
 
+/// A sidebar row: neutral grey icon (no accent colour), text in the normal text colour.
+struct PlaceLabel: View {
+  let place: Place
+
+  var body: some View {
+    Label {
+      Text(place.name).foregroundStyle(.primary)
+    } icon: {
+      Image(systemName: place.icon).foregroundStyle(.secondary)
+    }
+  }
+}
+
 struct SidebarView: View {
   @ObservedObject var model: NativeModel
 
@@ -237,10 +250,11 @@ struct SidebarView: View {
               Button {
                 model.send("tool", ["id": p.id])
               } label: {
-                Label(p.name, systemImage: p.icon)
+                PlaceLabel(place: p)
               }
+              .foregroundStyle(.primary)
             } else {
-              Label(p.name, systemImage: p.icon)
+              PlaceLabel(place: p)
                 .badge(p.count)
                 .tag(Optional(p.id))
             }
