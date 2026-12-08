@@ -1,0 +1,13 @@
+[package]
+name = "tauri-plugin-notewell-native"
+version = "0.1.0"
+edition = "2021"
+description = "Notewell's native iPhone frame (SwiftUI sidebar, note list and toolbars around the web editor)"
+links = "tauri-plugin-notewell-native"
+publish = false
+
+[dependencies]
+tauri = { version = "2" }
+
+[build-dependencies]
+tauri-plugin = { version = "2", features = ["build"] }

@@ -9,3 +9,7 @@ release/
 *.key.pub
 *.log
 .DS_Store
+
+src-tauri/native-ios/.tauri/
+src-tauri/native-ios/target/
+src-tauri/native-ios/ios/.build/

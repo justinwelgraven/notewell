@@ -46,6 +46,15 @@ jobs:
         run: node scripts/set-version.mjs 1.0.${{ github.run_number }}
 
       # The desktop capability names desktop-only plugins (updater, process): leave it out of this build.
+      # The newest Xcode on the runner (iPhone Duo's side toolbars need the newest iOS SDK).
+      - name: Pick Xcode
+        run: |
+          ls -d /Applications/Xcode*.app || true
+          X=$(ls -d /Applications/Xcode_*.app 2>/dev/null | grep -vi beta | sort -V | tail -n 1)
+          if [ -n "$X" ]; then sudo xcode-select -s "$X/Contents/Developer"; fi
+          xcodebuild -version
+          xcodebuild -showsdks | grep -i ios || true
+
       - name: Generate the Xcode project
         run: |
           brew list xcodegen >/dev/null 2>&1 || brew install xcodegen

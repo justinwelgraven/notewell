@@ -166,7 +166,7 @@ const NoteCard = memo(function NoteCard({ note: n, selected, isTrash, date, note
 });
 
 /** Touch layouts group the list like Apple Notes: Pinned, Today, Yesterday, Previous 7 days, … */
-function groupLabel(n: Note, date: number, now: number, sort: SortMode, isTrash: boolean): string {
+export function groupLabel(n: Note, date: number, now: number, sort: SortMode, isTrash: boolean): string {
   if (n.pinned && !isTrash) return "Pinned";
   if (sort === "title") return "Notes";
   const day = (t: number) => new Date(new Date(t).toDateString()).getTime();

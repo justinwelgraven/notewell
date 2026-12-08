@@ -28,7 +28,8 @@ import { attachmentFiles, insertFiles } from "../editor/NoteFile";
 import { setSearchHighlight } from "../editor/SearchHighlight";
 import { kbd } from "../lib/keys";
 import WordCount from "../editor/WordCount";
-import { copyNoteText, emailNote, saveNotePage, shareNoteText, shareSheetAvailable } from "../lib/share";
+import { copyNoteText, emailNote, noteText as noteTextForShare, saveNotePage, shareNoteText, shareSheetAvailable } from "../lib/share";
+import { shareNative } from "../lib/nativeShell";
 import { isTauri } from "../lib/storage";
 
 const toast = (text: string) => window.dispatchEvent(new CustomEvent("notewell:toast", { detail: text }));
@@ -370,6 +371,27 @@ export default function EditorPane(p: Props) {
   const [fmtOpen, setFmtOpen] = useState(false);
   const [tagsOpen, setTagsOpen] = useState(false);
   const [attachOpen, setAttachOpen] = useState(false);
+  // iPhone app: taps on the native toolbars (src/lib/nativeShell.ts → App → here).
+  useEffect(() => {
+    if (p.onCloseSide || !editor) return;
+    const onCmd = (e: Event) => {
+      const a = (e as CustomEvent<{ type: string }>).detail;
+      if (a.type === "checklist") editor.chain().focus().toggleTaskList().run();
+      else if (a.type === "textStyle") setFmtOpen((o) => !o);
+      else if (a.type === "attach") setAttachOpen(true);
+      else if (a.type === "tags") {
+        setTagsOpen(true);
+        requestAnimationFrame(() => tagInputRef.current?.focus());
+      } else if (a.type === "share") {
+        flush();
+        void shareNative(note.title.trim() || "Note", noteTextForShare(editor, note.title)).catch(() =>
+          copyNoteText(editor, note.title).then(() => toast("Note copied as text")),
+        );
+      }
+    };
+    window.addEventListener("notewell:native-cmd", onCmd);
+    return () => window.removeEventListener("notewell:native-cmd", onCmd);
+  });
   useEffect(() => {
     if (!attachOpen) return;
     const away = (e: PointerEvent) => {

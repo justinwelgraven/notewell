@@ -4,5 +4,5 @@
   "description": "iPhone app (AltStore): the page runs like the web app, so it only needs the basics",
   "platforms": ["iOS", "android"],
   "windows": ["main"],
-  "permissions": ["core:default", "opener:default"]
+  "permissions": ["core:default", "opener:default", "notewell-native:default"]
 }

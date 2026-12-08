@@ -11,7 +11,7 @@ import { saveFile } from "./storage";
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 
 /** The note as plain text: title, then the body with bullets/checkboxes kept. */
-function noteText(editor: Editor, title: string): string {
+export function noteText(editor: Editor, title: string): string {
   const body = sliceToText(editor.state.doc.slice(0), getPrefs().waCopy);
   const t = title.trim();
   return t ? `${t}\n\n${body}` : body;

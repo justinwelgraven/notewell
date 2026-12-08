@@ -1,0 +1,74 @@
+/**
+ * iPhone app: the native SwiftUI frame (src-tauri/native-ios) shows the sidebar, the note list, search and the
+ * toolbars with Apple's own components; the page only shows the open note. The page stays in charge of the data:
+ * it sends what the frame shows (`pushNative`) and gets every tap back as an action (`startNative`).
+ */
+import { isNativeIOS } from "./storage";
+
+export interface NativeRow {
+  id: string;
+  title: string;
+  snippet: string;
+  meta: string;
+  pinned: boolean;
+  starred: boolean;
+  thumb: string | null;
+  group: string;
+}
+
+export interface NativePlace {
+  /** "all" · "starred" · "reminders" · "trash" · "nb:<id>" · "tag:<tag>" · "tool:review" · "tool:references" */
+  id: string;
+  name: string;
+  /** SF Symbol name */
+  icon: string;
+  count: number;
+  section: string;
+}
+
+export interface NativeUpdate {
+  rows?: NativeRow[];
+  places?: NativePlace[];
+  place?: string;
+  listTitle?: string;
+  /** "" = nothing selected */
+  selected?: string;
+  /** Show the note (iPhone: go to the note screen), e.g. after "New note". */
+  open?: boolean;
+  note?: { id: string; title: string; starred: boolean; pinned: boolean; trashed: boolean };
+  clearNote?: boolean;
+  status?: string;
+}
+
+export type NativeAction = { type: string; id?: string; text?: string; kind?: string };
+
+/** Starts the native frame; resolves true when it's showing (false: old app build without it, or not the iPhone app). */
+export async function startNative(onAction: (a: NativeAction) => void): Promise<boolean> {
+  if (!isNativeIOS) return false;
+  try {
+    const { invoke, addPluginListener } = await import("@tauri-apps/api/core");
+    await addPluginListener<NativeAction>("notewell-native", "action", (a) => onAction(a));
+    await invoke("plugin:notewell-native|start");
+    return true;
+  } catch (e) {
+    console.warn("Native frame not available", e);
+    return false;
+  }
+}
+
+let lastSent = "";
+/** Sends what changed to the native frame (identical updates are skipped). */
+export function pushNative(update: NativeUpdate) {
+  const key = JSON.stringify(update);
+  if (key === lastSent) return;
+  lastSent = key;
+  import("@tauri-apps/api/core")
+    .then(({ invoke }) => invoke("plugin:notewell-native|update", update as Record<string, unknown>))
+    .catch((e) => console.warn("Native update failed", e));
+}
+
+/** The system share sheet with the note as text. */
+export async function shareNative(title: string, text: string): Promise<void> {
+  const { invoke } = await import("@tauri-apps/api/core");
+  await invoke("plugin:notewell-native|share", { title, text });
+}

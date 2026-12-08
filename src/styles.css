@@ -1534,3 +1534,16 @@ html.side-controls.side-status .app.is-phone .ep-topbar,
 html.side-controls.side-status .app.is-phone .ep-title,
 html.side-controls.side-status .app.is-phone .ep-meta { padding-right: 0; }
 html.side-controls.side-status .app.is-phone .toolbar { padding-right: 6px; }
+
+/* ===== iPhone app with the native frame (html.native-shell, 2026-12-08) =====
+   SwiftUI draws the sidebar, list, search and toolbars (also on the side on iPhone Duo); the page only shows the
+   open note, inside the frame's safe area. The page's own bars are hidden; the attach menu still opens from the
+   bottom edge (iOS only opens file pickers after a tap in the page). */
+html.native-shell .status-scrim,
+html.native-shell .app .ep-topbar { display: none; }
+html.native-shell .app .ep-bottombar { min-height: 0; height: 0; padding: 0; border: 0; overflow: visible; }
+html.native-shell .app .ep-bb-btn { display: none; }
+html.native-shell .app .ep-attach { bottom: 12px; }
+html.native-shell .app .ep-scroll { padding-top: 0; }
+html.native-shell .app.is-phone .ep-doc { padding-top: 8px; }
+html.native-shell, html.native-shell body { background: var(--bg); }

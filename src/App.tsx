@@ -1,12 +1,13 @@
 import { fromIso } from "./lib/dates";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { AppData, Note, NoteFilter, SortMode, View } from "./types";
-import { isTauri, loadData, onAppClose, openQuickNote, saveData } from "./lib/storage";
+import { isNativeIOS, isTauri, loadData, onAppClose, openQuickNote, saveData } from "./lib/storage";
 import { listen } from "@tauri-apps/api/event";
 import { Resizer, useStoredNumber } from "./components/Resizer";
-import { docText, findThumb, seedData, uid } from "./lib/util";
+import { docText, findThumb, relativeDate, seedData, uid } from "./lib/util";
+import { pushNative, startNative, type NativeAction, type NativePlace, type NativeRow } from "./lib/nativeShell";
 import Sidebar from "./components/Sidebar";
-import NoteList from "./components/NoteList";
+import NoteList, { groupLabel } from "./components/NoteList";
 import EditorPane from "./components/EditorPane";
 import { ConfirmDialog, PromptDialog } from "./components/Menu";
 import { Icon } from "./components/Icon";
@@ -43,7 +44,7 @@ import FindReferences from "./components/FindReferences";
 import { collectionNames, markInNotewell, type Bookmark } from "./lib/raindrop";
 import ErrorBoundary from "./components/ErrorBoundary";
 import { linkedNoteIds, setCurrentNoteForLinks, setNoteLinkSource } from "./editor/NoteLink";
-import { setRaindropNotesSource } from "./lib/raindrop";
+import { setRaindropNotesSource, useRaindropConnected } from "./lib/raindrop";
 import { getPrefs, setPrefs } from "./lib/prefs";
 import { isEmptySearch, matchesSearch, parseSearch } from "./lib/search";
 import { fillContent, fillPlaceholders, TEMPLATES, templatesNotebook, templatesOf } from "./lib/templates";
@@ -112,12 +113,14 @@ export default function App() {
   //  - wide: the full three-column desktop layout
   // Layout from the width + device orientation (heights are unreliable on iOS right after launch/rotation).
   const layout = useLayoutMode();
-  const narrow = layout === "phone";
-  const medium = layout === "tablet";
+  // iPhone app with the native SwiftUI frame: the frame shows sidebar, list and toolbars; the page only the note.
+  const [nativeShell, setNativeShell] = useState(false);
+  const narrow = layout === "phone" || nativeShell;
+  const medium = layout === "tablet" && !nativeShell;
   const compact = narrow || medium;
   // iPhone Duo unfolded sideways / iPad: a slim icon rail instead of only the ☰ drawer.
   const railWide = useMediaQuery("(min-width: 820px)");
-  const showRail = medium && railWide;
+  const showRail = medium && railWide && !nativeShell;
   // Long-press / right-click menu on a note in the list.
   const [noteMenu, setNoteMenu] = useState<{ id: string; at: { x: number; y: number } | null } | null>(null);
   const [mobilePane, setMobilePane] = useState<"list" | "editor">("list");
@@ -912,6 +915,141 @@ export default function App() {
     }
   };
 
+  // ---- iPhone app: native frame (src/lib/nativeShell.ts, src-tauri/native-ios) ----
+  const nativeAction = useRef<(a: NativeAction) => void>(() => {});
+  const nativeSelect = useRef(false);
+  const lastNativeSelected = useRef<string | null>(null);
+  useEffect(() => {
+    if (!isNativeIOS) return;
+    let live = true;
+    startNative((a) => nativeAction.current(a)).then((ok) => {
+      if (!live || !ok) return;
+      document.documentElement.classList.add("native-shell");
+      setNativeShell(true);
+      setMobilePane("editor");
+    });
+    return () => {
+      live = false;
+    };
+  }, []);
+  const raindropOn = useRaindropConnected();
+  useEffect(() => {
+    if (!nativeShell || !data) return;
+    const nbName = (id: string) => data.notebooks.find((n) => n.id === id)?.name ?? "";
+    const dateOf = (n: Note) => (sort === "created" ? n.createdAt : n.updatedAt);
+    const rows: NativeRow[] = visibleNotes.slice(0, 600).map((n) => ({
+      id: n.id,
+      title: n.title.trim() || "Untitled",
+      snippet: n.text.replace(/\s+/g, " ").trim().slice(0, 200),
+      meta: [relativeDate(dateOf(n)), view.kind !== "notebook" ? nbName(n.notebookId) : ""].filter(Boolean).join(" · "),
+      pinned: !!n.pinned && view.kind !== "trash",
+      starred: !!n.starred,
+      thumb: n.thumb && /^https?:/.test(n.thumb) ? n.thumb : null,
+      group: groupLabel(n, dateOf(n), now, sort, view.kind === "trash"),
+    }));
+    const live = data.notes.filter((n) => n.trashedAt === null);
+    const places: NativePlace[] = [
+      { id: "all", name: "All Notes", icon: "note.text", count: live.length, section: "" },
+      { id: "starred", name: "Shortcuts", icon: "star", count: live.filter((n) => n.starred).length, section: "" },
+      { id: "reminders", name: "Reminders", icon: "bell", count: reminders.length, section: "" },
+      ...[...data.notebooks]
+        .sort((a, b) => a.name.localeCompare(b.name))
+        .map((nb) => ({ id: `nb:${nb.id}`, name: nb.name, icon: "book.closed", count: live.filter((n) => n.notebookId === nb.id).length, section: "Notebooks" })),
+      ...allTags.map((tag) => ({ id: `tag:${tag}`, name: tag, icon: "tag", count: live.filter((n) => n.tags.includes(tag)).length, section: "Tags" })),
+      ...(raindropOn
+        ? [
+            { id: "tool:review", name: "Review Links", icon: "rectangle.stack", count: 0, section: "Saved Links" },
+            { id: "tool:references", name: "Find References", icon: "magnifyingglass", count: 0, section: "Saved Links" },
+          ]
+        : []),
+      { id: "trash", name: "Trash", icon: "trash", count: data.notes.length - live.length, section: "More" },
+    ];
+    const place =
+      view.kind === "shortcuts" ? "starred" : view.kind === "notebook" ? `nb:${view.id}` : view.kind === "tag" ? `tag:${view.tag}` : view.kind;
+    const sel = data.notes.find((n) => n.id === selectedId) ?? null;
+    const changed = selectedId !== lastNativeSelected.current;
+    const open = changed && !!selectedId && !nativeSelect.current;
+    lastNativeSelected.current = selectedId;
+    nativeSelect.current = false;
+    const title =
+      view.kind === "all" ? "Notes" : view.kind === "shortcuts" ? "Shortcuts" : view.kind === "reminders" ? "Reminders" : view.kind === "trash" ? "Trash" : view.kind === "tag" ? view.tag : nbName(view.id);
+    pushNative({
+      rows,
+      places,
+      place,
+      listTitle: title,
+      selected: selectedId ?? "",
+      open,
+      ...(sel ? { note: { id: sel.id, title: sel.title, starred: !!sel.starred, pinned: !!sel.pinned, trashed: sel.trashedAt !== null } } : { clearNote: true }),
+      status: dbx.connected ? syncLabel(syncUi) : `${live.length} notes`,
+    });
+  });
+  nativeAction.current = (a: NativeAction) => {
+    const id = a.id ?? "";
+    switch (a.type) {
+      case "select":
+        if (id && id !== selectedId) {
+          window.dispatchEvent(new Event("notewell:flush-editor"));
+          nativeSelect.current = true;
+          setSelectedId(id);
+        }
+        break;
+      case "place": {
+        const v: View =
+          id === "starred" ? { kind: "shortcuts" } : id === "reminders" ? { kind: "reminders" } : id === "trash" ? { kind: "trash" } : id.startsWith("nb:") ? { kind: "notebook", id: id.slice(3) } : id.startsWith("tag:") ? { kind: "tag", tag: id.slice(4) } : { kind: "all" };
+        setView(v);
+        setSearch("");
+        break;
+      }
+      case "tool":
+        if (id === "tool:review") setReviewOpen(true);
+        else if (id === "tool:references") setFindOpen(true);
+        break;
+      case "search":
+        setSearch(a.text ?? "");
+        break;
+      case "new":
+        createNote();
+        break;
+      case "star":
+        if (id) toggleFlag(id, "starred");
+        break;
+      case "pin":
+        if (id) toggleFlag(id, "pinned");
+        break;
+      case "trash":
+        if (id) {
+          trashNote(id);
+          setToast({ text: "Note moved to Trash", undo: () => restoreNote(id) });
+        }
+        break;
+      case "restore":
+        if (id) restoreNote(id);
+        break;
+      case "duplicate":
+        if (id) duplicateNote(id);
+        break;
+      case "template":
+        if (id) saveAsTemplate(id);
+        break;
+      case "reminder":
+        if (id) setReminderFor(id);
+        break;
+      case "history":
+        if (id && dbx.connected) setHistoryFor(id);
+        break;
+      case "sync":
+        engineRef.current?.syncNow();
+        break;
+      case "settings":
+        setDrawerOpen(true);
+        break;
+      default:
+        // Editor commands (checklist, text style, attach, tags, share) go to the open note.
+        window.dispatchEvent(new CustomEvent("notewell:native-cmd", { detail: a }));
+    }
+  };
+
   if (loadError) {
     return <div className="app-loading">Couldn't load your notes: {loadError}</div>;
   }
@@ -933,7 +1071,7 @@ export default function App() {
 
   // Phone: one screen at a time (list or note); the sidebar slides in as a drawer.
   const showSidebar = compact ? drawerOpen : !focusMode;
-  const showList = narrow || !focusMode;
+  const showList = !nativeShell && (narrow || !focusMode);
   const showEditor = !narrow || mobilePane === "editor";
   const layoutClass = (narrow ? " is-compact is-phone" : medium ? " is-compact is-tablet" : "") + (showRail ? " has-rail" : "");
 

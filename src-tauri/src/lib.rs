@@ -443,7 +443,9 @@ const QUICK_LABEL: &str = "Ctrl+Alt+N";
 #[cfg(mobile)]
 #[tauri::mobile_entry_point]
 pub fn run() {
-    let builder = tauri::Builder::default().plugin(tauri_plugin_opener::init());
+    let builder = tauri::Builder::default()
+        .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_notewell_native::init());
     #[cfg(target_os = "ios")]
     let builder = builder.invoke_handler(tauri::generate_handler![ios::ios_set_theme]).setup(|app| {
         ios::hide_keyboard_accessory();
