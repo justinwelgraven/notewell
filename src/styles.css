@@ -1555,3 +1555,6 @@ html.native-shell .app.is-phone .note-body { font-size: calc(16px * var(--dyn-sc
 html.native-shell .app.is-tablet .note-body { font-size: calc(15.5px * var(--dyn-scale, 1)); }
 /* iPhone app: notices are shown natively (ToastView), not by the page. */
 html.native-shell .toast { display: none !important; }
+/* iPhone app: the page's top bar is always hidden (the native toolbar replaces it), so the note keeps the same small
+   top margin it gets while the keyboard is open (it shrank when the keyboard closed). */
+html.native-shell .app .ep-scroll { padding-top: calc(6px + env(safe-area-inset-top)); }
