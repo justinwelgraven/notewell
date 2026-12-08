@@ -1544,7 +1544,6 @@ html.native-shell .app .ep-topbar { display: none; }
 html.native-shell .app .ep-bottombar { min-height: 0; height: 0; padding: 0; border: 0; overflow: visible; }
 html.native-shell .app .ep-bb-btn { display: none; }
 html.native-shell .app .ep-attach { bottom: 12px; }
-html.native-shell .app .ep-scroll { padding-top: 0; }
 html.native-shell .app.is-phone .ep-doc { padding-top: 8px; }
 html.native-shell, html.native-shell body { background: var(--bg); }
 
