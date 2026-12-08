@@ -3,13 +3,12 @@ mod files;
 mod raindrop;
 mod spell;
 
-use std::{
-    fs,
-    path::PathBuf,
-    sync::atomic::{AtomicBool, Ordering},
-    time::Duration,
-};
-use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindowBuilder, WindowEvent};
+#[cfg(desktop)]
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::{fs, path::PathBuf, time::Duration};
+#[cfg(desktop)]
+use tauri::{Emitter, WebviewUrl, WebviewWindowBuilder, WindowEvent};
+use tauri::{AppHandle, Manager};
 
 const DATA_FILE: &str = "notewell-data.json";
 const MAX_HTML_BYTES: usize = 3 * 1024 * 1024;
@@ -263,17 +262,21 @@ async fn fetch_page(url: String) -> Result<FetchedPage, String> {
     })
 }
 
+#[cfg(desktop)]
 const QUICK_W: f64 = 460.0;
+#[cfg(desktop)]
 const QUICK_H: f64 = 540.0;
 
 /// Opens the small always-on-top quick note window, or brings it forward if already open.
 /// Must be `async`: on Windows, creating a window from a synchronous command deadlocks the app
 /// (the menu button hung Notewell; the shortcut and tray menu don't go through a command).
+#[cfg(desktop)]
 #[tauri::command]
 async fn open_quick_note(app: AppHandle) {
     show_quick_note(&app);
 }
 
+#[cfg(desktop)]
 fn show_quick_note(app: &AppHandle) {
     if let Some(w) = app.get_webview_window("quick") {
         let _ = w.unminimize();
@@ -302,6 +305,7 @@ fn show_quick_note(app: &AppHandle) {
     }
 }
 
+#[cfg(desktop)]
 /// Called by a window's page once it has saved, to actually close that window.
 #[tauri::command]
 fn finish_close(window: tauri::WebviewWindow) {
@@ -310,10 +314,12 @@ fn finish_close(window: tauri::WebviewWindow) {
 
 /// Set when the user chose Quit, so closing the main window really exits
 /// instead of hiding to the tray.
+#[cfg(desktop)]
 struct Quitting(AtomicBool);
 
 /// Asks a window's page to save and close itself (`finish_close`).
 /// If the page doesn't answer within a few seconds (e.g. it froze), the window is closed anyway.
+#[cfg(desktop)]
 fn request_page_close(app: &AppHandle, label: &str) {
     let Some(window) = app.get_webview_window(label) else { return };
     if app.emit_to(label, "app-close-requested", ()).is_err() {
@@ -330,6 +336,7 @@ fn request_page_close(app: &AppHandle, label: &str) {
     });
 }
 
+#[cfg(desktop)]
 fn handle_close_request(window: &tauri::Window, api: &tauri::CloseRequestApi) {
     api.prevent_close();
     let app = window.app_handle();
@@ -343,6 +350,7 @@ fn handle_close_request(window: &tauri::Window, api: &tauri::CloseRequestApi) {
     }
 }
 
+#[cfg(desktop)]
 fn show_main(app: &AppHandle) {
     if let Some(w) = app.get_webview_window("main") {
         let _ = w.unminimize();
@@ -351,6 +359,7 @@ fn show_main(app: &AppHandle) {
     }
 }
 
+#[cfg(desktop)]
 /// Really quits: the main page saves first, then the app exits.
 fn quit_app(app: &AppHandle) {
     app.state::<Quitting>().0.store(true, Ordering::SeqCst);
@@ -364,6 +373,7 @@ fn quit_app(app: &AppHandle) {
     }
 }
 
+#[cfg(desktop)]
 #[tauri::command]
 fn quit(app: AppHandle) {
     quit_app(&app);
@@ -421,12 +431,23 @@ fn quick_note_modifiers() -> tauri_plugin_global_shortcut::Modifiers {
     }
 }
 
-#[cfg(target_os = "macos")]
+#[cfg(all(desktop, target_os = "macos"))]
 const QUICK_LABEL: &str = "⌥⌘N";
-#[cfg(not(target_os = "macos"))]
+#[cfg(all(desktop, not(target_os = "macos")))]
 const QUICK_LABEL: &str = "Ctrl+Alt+N";
 
-#[cfg_attr(mobile, tauri::mobile_entry_point)]
+/// iPhone (sideloaded with AltStore, 2026-12-08): the native shell only hosts the web view. The page runs
+/// exactly like the web app (IndexedDB storage, Dropbox / Raindrop over fetch), so no commands are needed.
+#[cfg(mobile)]
+#[tauri::mobile_entry_point]
+pub fn run() {
+    tauri::Builder::default()
+        .plugin(tauri_plugin_opener::init())
+        .run(tauri::generate_context!())
+        .expect("error while running Notewell");
+}
+
+#[cfg(desktop)]
 pub fn run() {
     // Before any window (and its WebView2 browser) starts: spell check English + Dutch.
     #[cfg(windows)]

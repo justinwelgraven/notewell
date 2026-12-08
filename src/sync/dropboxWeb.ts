@@ -9,6 +9,7 @@
  */
 
 import { idbDelete, idbGet, idbSet } from "../lib/idb";
+import { isNativeIOS } from "../lib/storage";
 
 const STORE_KEY = "notewell-dbx-web";
 const PENDING_KEY = "notewell-dbx-pending";
@@ -57,8 +58,11 @@ export async function restoreWebAuth(): Promise<void> {
 }
 
 /** True when opened from the iPhone Home Screen (not in a Safari tab). */
+/** (The iPhone app counts too: Dropbox can't send the user back into it, so it uses the code step.) */
 export const isHomeScreenApp = () =>
-  (navigator as unknown as { standalone?: boolean }).standalone === true || matchMedia("(display-mode: standalone)").matches;
+  (navigator as unknown as { standalone?: boolean }).standalone === true ||
+  matchMedia("(display-mode: standalone)").matches ||
+  isNativeIOS;
 
 /** Where Dropbox sends the user back to. Must be listed under Redirect URIs in the Dropbox app. */
 export function webRedirectUri(): string {

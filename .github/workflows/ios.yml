@@ -1,0 +1,74 @@
+# Builds the iPhone app (Tauri iOS shell around the same page as the web app) on every push to main,
+# UNSIGNED, and publishes it for AltStore: release "ios" (a pre-release, so the desktop apps' "latest"
+# release is never this one) gets Notewell.ipa + altstore.json. AltStore signs it with the user's own
+# free Apple account and refreshes it every 7 days. Add the source once in AltStore → Sources → +:
+#   https://github.com/justinwelgraven/notewell/releases/download/ios/altstore.json
+# "[no ios]" in the commit message skips this build.
+name: iPhone app (AltStore)
+
+on:
+  push:
+    branches: [main, ios-app] # ios-app: TEMPORARY while setting up
+    paths-ignore: ["**.md", "web/**", "release/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ios
+  cancel-in-progress: true
+
+jobs:
+  ios:
+    if: ${{ !contains(github.event.head_commit.message, '[no ios]') }}
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: lts/*
+          cache: npm
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-ios
+
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - run: npm ci
+      - run: npm test
+
+      - name: Set version 1.0.${{ github.run_number }}
+        run: node scripts/set-version.mjs 1.0.${{ github.run_number }}
+
+      # The desktop capability names desktop-only plugins (updater, process): leave it out of this build.
+      - name: Generate the Xcode project
+        run: |
+          brew list xcodegen >/dev/null 2>&1 || brew install xcodegen
+          rm src-tauri/capabilities/default.json
+          npx tauri ios init --ci
+          npx tauri icon ios-icon.svg
+
+      - name: Build (unsigned; AltStore signs it on the phone)
+        run: npx tauri ios build --no-sign --ci
+
+      - name: Collect Notewell.ipa
+        run: |
+          IPA=$(find src-tauri/gen/apple/build -name "*.ipa" | head -n 1)
+          if [ -z "$IPA" ]; then echo "No .ipa found"; find src-tauri/gen/apple/build -maxdepth 3; exit 1; fi
+          cp "$IPA" Notewell.ipa
+          node scripts/altstore-source.mjs 1.0.${{ github.run_number }} Notewell.ipa altstore.json
+
+      - name: Publish to release "ios"
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if ! gh release view ios >/dev/null 2>&1; then
+            gh release create ios --prerelease --latest=false --title "Notewell for iPhone (AltStore)" \
+              --notes "Unsigned iPhone build for AltStore. In AltStore: Sources → + → https://github.com/${{ github.repository }}/releases/download/ios/altstore.json"
+          fi
+          gh release upload ios Notewell.ipa altstore.json --clobber

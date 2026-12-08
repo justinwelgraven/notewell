@@ -3,8 +3,9 @@
  * in the background by the service worker, so the app can offer "Reload" instead of the user having to
  * close and reopen it (twice) on the iPhone.
  */
+import { isNativeIOS } from "./storage";
 export function watchWebUpdates(onUpdateReady: () => void): () => void {
-  if (!("serviceWorker" in navigator) || !import.meta.env.PROD) return () => {};
+  if (isNativeIOS || !("serviceWorker" in navigator) || !import.meta.env.PROD) return () => {};
   let reg: ServiceWorkerRegistration | undefined;
   const hadController = !!navigator.serviceWorker.controller;
 

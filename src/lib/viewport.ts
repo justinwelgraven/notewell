@@ -15,6 +15,7 @@
  * (A solid "black" status bar was tried against that, but then the Duo put the app's top under the
  * status-bar icons without reporting an inset, so index.html is back to "black-translucent".)
  */
+import { isNativeIOS } from "./storage";
 import { useEffect, useState } from "react";
 
 function isTyping(): boolean {
@@ -25,8 +26,11 @@ function isTyping(): boolean {
   return tag === "TEXTAREA" || (tag === "INPUT" && !/^(button|checkbox|radio|range|submit|reset|file|color)$/i.test((el as HTMLInputElement).type));
 }
 
+// The iPhone app (Tauri iOS) behaves like a Home Screen app: full screen, under the status bar.
 const isHomeScreen = () =>
-  (navigator as unknown as { standalone?: boolean }).standalone === true || matchMedia("(display-mode: standalone)").matches;
+  (navigator as unknown as { standalone?: boolean }).standalone === true ||
+  matchMedia("(display-mode: standalone)").matches ||
+  isNativeIOS;
 
 /** Orientation as the device reports it (reliable, unlike heights). */
 export function isPortrait(): boolean {

@@ -2,7 +2,13 @@ import type { AppData, Note } from "../types";
 import { idbBatch, idbDelete, idbGet, idbGetAll } from "./idb";
 
 /** True when running inside the Tauri desktop shell (false in a plain browser during development). */
-export const isTauri = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
+/**
+ * The iPhone app (Tauri iOS shell, sideloaded with AltStore) runs the page exactly like the web app:
+ * IndexedDB storage, Dropbox / Raindrop over fetch, no desktop commands. So it does NOT count as Tauri here.
+ */
+export const isNativeIOS =
+  typeof window !== "undefined" && "__TAURI_INTERNALS__" in window && /iPhone|iPad|iPod/.test(navigator.userAgent);
+export const isTauri = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window && !isNativeIOS;
 
 const LS_KEY = "notewell-data";
 
