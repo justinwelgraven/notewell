@@ -4,6 +4,7 @@ import { useEditorState, type Editor } from "@tiptap/react";
 import { isMac, kbd } from "../lib/keys";
 import { Icon } from "./Icon";
 import { Dropdown, MenuItem } from "./Menu";
+import EmojiPicker from "./EmojiPicker";
 
 /** Per-selection text size (in More). The default size for all notes is in "Text size & margins". */
 const SIZE_CHOICES: [string, number | null][] = [
@@ -229,6 +230,9 @@ export default function Toolbar({ editor, onLink, onInsertUrl, onInsertImage, on
       <Btn icon="checklist" title={`Checklist (${kbd("Ctrl+Shift+C")})`} active={s.task} onClick={() => c().toggleTaskList().run()} />
       <span className="tb-sep" />
       <Btn icon="link" title={`Link (${kbd("Ctrl+K")})`} active={s.link} onClick={onLink} />
+      <Dropdown trigger={<Icon name="emoji" size={18} />} title="Emoji (or type : and a word)" className="emoji-menu">
+        {() => <EmojiPicker onPick={(char) => c().insertContent(char).run()} />}
+      </Dropdown>
 
       <Dropdown trigger={<Icon name="more" size={18} />} title="More formatting" align="right">
         {(close) => (

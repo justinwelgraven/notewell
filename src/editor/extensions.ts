@@ -20,6 +20,7 @@ import { FoldSections } from "./FoldSections";
 import { BlockDrag } from "./BlockDrag";
 import { Tables, TableTools } from "./TableTools";
 import { SlashMenu } from "./SlashMenu";
+import { EmojiSuggest } from "./EmojiSuggest";
 import { CheckedToBottom } from "./CheckedToBottom";
 import { FocusDim } from "./FocusDim";
 import { Toggles } from "./Toggle";
@@ -64,6 +65,7 @@ export const editorExtensions = [
   Tables,
   TableTools,
   SlashMenu,
+  EmojiSuggest,
   CheckedToBottom,
   FocusDim,
   ...Toggles,

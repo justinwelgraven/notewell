@@ -81,6 +81,11 @@ changes by Dropbox right away, so they usually appear within 2–5 seconds.
 If the same note was changed on two devices before syncing, the newer version is kept and the other
 is saved as "… (conflicted copy)" — nothing is lost.
 
+## Emoji (desktop)
+
+Type `:` and a word in a note (`:thu` → 👍, `:party` → 🥳) and pick with ↑/↓ + Enter, or click the smiley in the
+toolbar for the full picker with search and your recently used emoji.
+
 ## Save web pages to "Unread"
 
 Any page becomes a note in the notebook **Unread** (made the first time): the page's title and a link card.

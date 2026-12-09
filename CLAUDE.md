@@ -42,7 +42,7 @@ User-facing docs, setup and build steps: **README.md**.
 - Sync downloads/uploads 6 at a time (`pool` in engine.ts). Version history = Dropbox `files/list_revisions` + download `rev:<rev>`.
 - Web link previews: Microlink API (desktop fetches pages natively). No preview (limit / blocked / offline) → simple card from
   the URL (`basicMeta`, status "basic"), retried for a full preview once per session.
-- Tests: `npm test` (Vitest) — `lib/dates.test.ts`, `lib/search.test.ts`, `lib/findRefs.test.ts`, `lib/organize.test.ts`, `lib/reviewScan.test.ts`, `lib/reviewTags.test.ts`, `lib/reviewedNotes.test.ts`, `sync/merge.test.ts`.
+- Tests: `npm test` (Vitest) — `lib/dates.test.ts`, `lib/search.test.ts`, `lib/findRefs.test.ts`, `lib/organize.test.ts`, `lib/reviewScan.test.ts`, `lib/reviewTags.test.ts`, `lib/reviewedNotes.test.ts`, `lib/unread.test.ts`, `lib/emoji.test.ts`, `sync/merge.test.ts`.
   Both GitHub workflows run them before releasing/publishing.
 - Tags/stacks: `src/lib/organize.ts`. Renaming/deleting a tag also rewrites `#tag` in note text (else Hashtags re-adds it).
   Notebook `stack` is synced through notebooks.json (the notebooks merge signature includes it).
@@ -142,6 +142,11 @@ User-facing docs, setup and build steps: **README.md**.
   stamps cleared when nothing is ticked. Items ticked before stamping can't know their old place (go after the unticked ones). Keyboard tick keeps the cursor in the item.
 - Drag grab area: the whole margin left of a block (from the note column's edge to the text), grip icon at its right end.
   Press without moving (<4px) = click → cursor to the start of that block (as clicking the margin did before).
+- Emoji (desktop, 2026-12-09): ":" + two letters suggests emoji (`editor/EmojiSuggest.ts`, @tiptap/suggestion, not on
+  touch screens; ":" must start a word, so 10:30 / https: / ":)" don't trigger it) and a toolbar picker
+  (`components/EmojiPicker.tsx`: search, recently used, 9 groups). Data `src/editor/emojiData.json` (1870 emoji ≤ 15.0,
+  names + emojilib search words) made by `node scripts/make-emoji-data.mjs` (devDependencies unicode-emoji-json +
+  emojilib), loaded on first use (`lib/emoji.ts`); recent = localStorage `notewell-emoji-recent`.
 - Rarely opened screens load on demand (`lazy` in App.tsx: ShortcutsDialog, QuickSwitcher, DropboxCodeDialog,
   HistoryDialog, ReviewLinks, ReminderDialog, FindReferences; inside one `<Suspense fallback={null}>`); pdf.js too.
   The rest of the 1 MB bundle is React, TipTap/ProseMirror and the app itself (measured 2026-12-08).

@@ -1273,6 +1273,12 @@ html.vv-tracked .review { top: var(--app-top, 0px); bottom: auto; height: var(--
 .slash-pop { width: 260px; }
 .slash-item { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
 .slash-hint { font-size: 12px; color: var(--text-3); }
+/* ":" emoji suggestions (editor/EmojiSuggest.ts) */
+.emoji-pop { width: 240px; }
+.emoji-item { display: flex; align-items: center; gap: 10px; }
+.emoji-char { font-size: 20px; line-height: 1; width: 24px; text-align: center; flex: none; }
+.emoji-name { font-size: 13px; color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.emoji-item.is-active .emoji-name { color: var(--text); }
 
 /* Tooltips (lib/tooltips.ts): desktop only, shortcut as a key label */
 .app-tooltip { position: fixed; left: 0; top: 0; z-index: 400; display: flex; align-items: center; gap: 8px; max-width: 320px; padding: 5px 9px; border-radius: 6px; background: #1d1d1f; color: #f5f5f7; font-size: 12.5px; line-height: 1.35; box-shadow: 0 4px 14px rgba(0,0,0,.2); pointer-events: none; opacity: 0; transition: opacity .08s; }
@@ -1478,3 +1484,29 @@ html.native-shell .toast { display: none !important; }
 /* iPhone app: the page's top bar is always hidden (the native toolbar replaces it), so the note keeps the same small
    top margin it gets while the keyboard is open (it shrank when the keyboard closed). */
 html.native-shell .app .ep-scroll { padding-top: calc(6px + env(safe-area-inset-top)); }
+
+/* Emoji picker (toolbar, components/EmojiPicker.tsx) */
+.emoji-picker { width: 332px; display: flex; flex-direction: column; gap: 8px; padding: 4px; }
+.emoji-search {
+  width: 100%; box-sizing: border-box; padding: 7px 10px; border-radius: 8px;
+  border: 1px solid var(--border); background: var(--surface); color: var(--text); font: inherit; font-size: 13px;
+}
+.emoji-search:focus { outline: 2px solid var(--green); outline-offset: -1px; }
+.emoji-tabs { display: flex; justify-content: space-between; }
+.emoji-tab {
+  width: 32px; height: 28px; border: 0; border-radius: 6px; background: none; cursor: pointer;
+  font-size: 17px; line-height: 1; filter: grayscale(0.6); opacity: 0.8;
+}
+.emoji-tab:hover { background: var(--hover); filter: none; opacity: 1; }
+.emoji-grid-wrap { height: 280px; overflow-y: auto; overscroll-behavior: contain; }
+.emoji-group-name {
+  position: sticky; top: 0; z-index: 1; padding: 6px 4px 4px; background: var(--surface);
+  font-size: 11px; font-weight: 600; color: var(--text-3); text-transform: uppercase; letter-spacing: 0.04em;
+}
+.emoji-grid { display: grid; grid-template-columns: repeat(9, 1fr); }
+.ep-emoji {
+  height: 34px; border: 0; border-radius: 6px; background: none; cursor: pointer;
+  font-size: 22px; line-height: 1; padding: 0;
+}
+.ep-emoji:hover { background: var(--hover); }
+.emoji-empty { padding: 24px 0; text-align: center; font-size: 13px; color: var(--text-3); }
