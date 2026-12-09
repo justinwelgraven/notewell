@@ -147,6 +147,8 @@ User-facing docs, setup and build steps: **README.md**.
   (`components/EmojiPicker.tsx`: search, recently used, 9 groups). Data `src/editor/emojiData.json` (1870 emoji ≤ 15.0,
   names + emojilib search words) made by `node scripts/make-emoji-data.mjs` (devDependencies unicode-emoji-json +
   emojilib), loaded on first use (`lib/emoji.ts`); recent = localStorage `notewell-emoji-recent`.
+  Smileys + space become emoji (`EMOTICONS` in EmojiSuggest.ts: :) :D ;) :( :P <3 (Y) …), InputRule, only as a
+  word of its own and not in code; Backspace right after undoes it.
 - Rarely opened screens load on demand (`lazy` in App.tsx: ShortcutsDialog, QuickSwitcher, DropboxCodeDialog,
   HistoryDialog, ReviewLinks, ReminderDialog, FindReferences; inside one `<Suspense fallback={null}>`); pdf.js too.
   The rest of the 1 MB bundle is React, TipTap/ProseMirror and the app itself (measured 2026-12-08).

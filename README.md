@@ -84,7 +84,8 @@ is saved as "… (conflicted copy)" — nothing is lost.
 ## Emoji (desktop)
 
 Type `:` and a word in a note (`:thu` → 👍, `:party` → 🥳) and pick with ↑/↓ + Enter, or click the smiley in the
-toolbar for the full picker with search and your recently used emoji.
+toolbar for the full picker with search and your recently used emoji. Smileys followed by a space turn into emoji:
+`:)` 🙂 `:D` 😀 `;)` 😉 `:(` 🙁 `:P` 😛 `<3` ❤️ `(Y)` 👍 `(N)` 👎 … (Backspace right after keeps the smiley as typed).
 
 ## Save web pages to "Unread"
 
