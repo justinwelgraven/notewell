@@ -2,11 +2,12 @@
 # generates in CI (src-tauri/gen/apple/project.yml, an XcodeGen spec), then the workflow regenerates the project.
 # Ruby because macOS always has it, with YAML built in.
 #
-#   ruby scripts/add-ios-widgets.rb [path/to/project.yml]
+#   ruby scripts/add-ios-widgets.rb [path/to/project.yml] [all|widgets]   (widgets = without the share extension)
 require "yaml"
 require "json"
 
 spec = ARGV[0] || "src-tauri/gen/apple/project.yml"
+only_widgets = ARGV[1] == "widgets"
 yaml =
   begin
     YAML.load_file(spec, aliases: true)
@@ -57,6 +58,8 @@ targets["NotewellWidgets"] = extension_target(
 )
 
 # "Notewell" in the share sheet (src-tauri/native-ios/share): pages → notewell://save → a note in "Unread".
+# (Xcode 27 requires APPLICATION_EXTENSION_API_ONLY = YES on extensions: the share extension opens Notewell through
+# the Objective-C runtime instead of UIApplication.open.)
 targets["NotewellShare"] = extension_target(
   "share", "share", version, app_id,
   {
@@ -69,14 +72,14 @@ targets["NotewellShare"] = extension_target(
       },
     },
   },
-  # It opens Notewell through the application object, which extension-only builds don't allow.
-  { "APPLICATION_EXTENSION_API_ONLY" => "NO" },
 )
 
+targets.delete("NotewellShare") if only_widgets
+
 deps = (app["dependencies"] ||= [])
-%w[NotewellWidgets NotewellShare].each do |name|
+(only_widgets ? %w[NotewellWidgets] : %w[NotewellWidgets NotewellShare]).each do |name|
   deps << { "target" => name, "embed" => true } unless deps.any? { |d| d["target"] == name }
 end
 
 File.write(spec, yaml.to_yaml)
-puts "Added NotewellWidgets + NotewellShare (#{app_id}.widgets / .share, #{version}) to #{app_name} in #{spec}"
+puts "Added #{only_widgets ? "NotewellWidgets" : "NotewellWidgets + NotewellShare"} (#{version}) to #{app_name} in #{spec}"

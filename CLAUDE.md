@@ -248,8 +248,10 @@ User-facing docs, setup and build steps: **README.md**.
 - **Save to Notewell → "Unread"** (2026-12-09): `notewell://save?url=…&title=…` → App `saveToUnread` (`lib/unread.ts`:
   notebook "Unread" created when missing, title + linkPreview card / embed, same page = open the earlier note,
   `samePage` ignores www / slash / #). Sources: iPhone share extension (`src-tauri/native-ios/share/
-  ShareViewController.swift`, opens the link through the responder chain → needs APPLICATION_EXTENSION_API_ONLY=NO;
-  added by scripts/add-ios-widgets.rb with the widgets) and, on the computer, a bookmarklet (README) → desktop app:
+  ShareViewController.swift`, opens the link through the responder chain, calling the application's
+  openURL:options:completionHandler: via the ObjC runtime — Xcode 27 REFUSES extensions built with
+  APPLICATION_EXTENSION_API_ONLY=NO (that broke build 1.0.41 → fallback without any extension); added by
+  scripts/add-ios-widgets.rb with the widgets; CI falls back to widgets-only, then to no extensions) and, on the computer, a bookmarklet (README) → desktop app:
   `tauri-plugin-deep-link` (scheme in tauri.conf.json plugins.deep-link; Windows `register("notewell")` at start,
   link arrives as an argument → single-instance callback / std::env::args; Mac `RunEvent::Opened`). Links wait in
   `links::PendingUrls` (src-tauri/src/links.rs, shared with iOS) until the page calls `pending_urls`.

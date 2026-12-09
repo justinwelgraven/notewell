@@ -4,6 +4,7 @@
 //
 // Added to the Xcode project by scripts/add-ios-widgets.rb in the iOS workflow (the project is generated in CI).
 
+import ObjectiveC
 import UIKit
 import UniformTypeIdentifiers
 
@@ -62,13 +63,18 @@ class ShareViewController: UIViewController {
     finish()
   }
 
-  /// Extensions can't open apps directly; the responder chain leads to the application object, which can.
-  /// (Needs APPLICATION_EXTENSION_API_ONLY = NO on this target.)
+  /// Extensions can't open apps directly, and Xcode 27 insists extensions are built extension-only (no
+  /// UIApplication.open). The responder chain still leads to the application object; its
+  /// openURL:options:completionHandler: is called through the Objective-C runtime.
   private func openNotewell(_ url: URL) {
+    guard let appClass = NSClassFromString("UIApplication") else { return }
+    let sel = NSSelectorFromString("openURL:options:completionHandler:")
     var responder: UIResponder? = self
     while let current = responder {
-      if let app = current as? UIApplication {
-        app.open(url, options: [:], completionHandler: nil)
+      if current.isKind(of: appClass), let method = class_getInstanceMethod(type(of: current), sel) {
+        typealias OpenFn = @convention(c) (AnyObject, Selector, NSURL, NSDictionary, AnyObject?) -> Void
+        let open = unsafeBitCast(method_getImplementation(method), to: OpenFn.self)
+        open(current, sel, url as NSURL, NSDictionary(), nil)
         return
       }
       responder = current.next

@@ -89,11 +89,17 @@ jobs:
         run: |
           export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
           if ! npx tauri ios build --no-sign --ci; then
-            # Never lose the app over the widgets: build once more without them.
-            echo "::warning::The build with widgets failed; building the app without widgets."
+            # Never lose the app over an extension: try with the widgets only, then with neither.
+            echo "::warning::The build with widgets + share extension failed; trying with the widgets only."
             cp "$RUNNER_TEMP/project.plain.yml" src-tauri/gen/apple/project.yml
+            ruby scripts/add-ios-widgets.rb src-tauri/gen/apple/project.yml widgets
             xcodegen generate --spec src-tauri/gen/apple/project.yml
-            npx tauri ios build --no-sign --ci
+            if ! npx tauri ios build --no-sign --ci; then
+              echo "::warning::The build with widgets failed too; building the app without extensions."
+              cp "$RUNNER_TEMP/project.plain.yml" src-tauri/gen/apple/project.yml
+              xcodegen generate --spec src-tauri/gen/apple/project.yml
+              npx tauri ios build --no-sign --ci
+            fi
           fi
 
       - name: Collect Notewell.ipa
