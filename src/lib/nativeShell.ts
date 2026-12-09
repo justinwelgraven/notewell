@@ -49,6 +49,8 @@ export interface NativeUpdate {
   at?: number;
   /** A notice for the native banner; empty text hides it. */
   toast?: { text: string; action: string; key: number };
+  /** Show the note list (the widget's "Notewell" tile). */
+  showList?: boolean;
   /** Data for the "Latest notes" widget (JSON). */
   widgetJson?: string;
 }

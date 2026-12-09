@@ -107,6 +107,8 @@ struct UpdateArgs: Decodable {
   let toast: ToastInfo?
   /// What the "Latest notes" widget shows (JSON, see widgets/NotewellWidgets.swift WidgetData).
   let widgetJson: String?
+  /// Show the note list (the widget's "Notewell" tile).
+  let showList: Bool?
 }
 
 /// Hands the widgets their data through the shared App Group (AltStore's real group id is in ALTAppGroups), then has
@@ -1352,6 +1354,7 @@ class NotewellNativePlugin: Plugin {
     if let format = a.format { keyboardBar.format = format }
     if let settings = a.settings, model.settings != settings { model.settings = settings }
     if let json = a.widgetJson { writeWidgetData(json) }
+    if a.showList == true { model.compactColumn = .content }
     if let toast = a.toast {
       withAnimation(.snappy) { model.toast = toast.text.isEmpty ? nil : toast }
     }

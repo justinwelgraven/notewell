@@ -285,13 +285,27 @@ export default function EditorPane(p: Props) {
     if (!trashed && !note.title && editor?.isEmpty) titleRef.current?.focus();
   }, []);
 
-  // Grow the title box with its content.
+  // Grow the title box with its content — and fit it again when its width changes: a note opened from a widget is
+  // first laid out while the iPhone app's note area is still 1 pt wide, which made the empty title very tall.
   useLayoutEffect(() => {
     const el = titleRef.current;
     if (!el) return;
     el.style.height = "auto";
     el.style.height = el.scrollHeight + "px";
   }, [note.title]);
+  useEffect(() => {
+    const el = titleRef.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    let width = el.clientWidth;
+    const ro = new ResizeObserver(() => {
+      if (el.clientWidth === width) return;
+      width = el.clientWidth;
+      el.style.height = "auto";
+      el.style.height = el.scrollHeight + "px";
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
 
   // Enter in the note list focuses the editor; Ctrl+Shift+T focuses the tag field.
   useEffect(() => {

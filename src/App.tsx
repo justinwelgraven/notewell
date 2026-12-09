@@ -1022,7 +1022,10 @@ export default function App() {
     // (the note was laid out a little too low).
     window.setTimeout(() => window.dispatchEvent(new Event("resize")), 450);
     const action = /^notewell:\/\/([a-z]+)/i.exec(url)?.[1]?.toLowerCase();
-    if (action === "note") {
+    if (action === "open") {
+      // The "Notewell" tile: the note list, not whatever note was open last.
+      pushNative({ showList: true, at: Date.now() });
+    } else if (action === "note") {
       // A note tapped in the "Latest notes" widget.
       const id = new URLSearchParams(url.slice(url.indexOf("?") + 1)).get("id");
       const note = id ? data.notes.find((n) => n.id === id && n.trashedAt === null) : undefined;
@@ -1266,6 +1269,19 @@ export default function App() {
         break;
       case "column":
         nativeColumn.current = a.text === "detail" ? "detail" : "list";
+        // Back to the list from a note you never typed in: it's removed, like in Notes (no empty notes piling up
+        // from the New Note widget). The editor hands over its last changes first.
+        if (a.text !== "detail" && selectedId) {
+          const id = selectedId;
+          window.dispatchEvent(new Event("notewell:flush-editor"));
+          window.setTimeout(() => {
+            const n = dataRef.current?.notes.find((x) => x.id === id);
+            if (n && isBlankNote(n)) {
+              setData((d) => (d ? removeNotes(d, [id]) : d));
+              setSelectedId((cur) => (cur === id ? null : cur));
+            }
+          }, 300);
+        }
         break;
       case "link":
         if (a.text) openFromLink.current(a.text);
@@ -1793,4 +1809,11 @@ export default function App() {
       )}
     </div>
   );
+}
+
+/** A note with nothing in it: no title, no text, no pictures / cards / files, no tags, flags or reminder. */
+function isBlankNote(n: Note): boolean {
+  if (n.title.trim() || n.text.trim() || n.tags.length || n.starred || n.pinned || n.remindAt) return false;
+  const blocks = (n.content as { content?: { type?: string; content?: unknown[] }[] } | null)?.content ?? [];
+  return blocks.every((b) => b.type === "paragraph" && !(b.content && b.content.length));
 }
