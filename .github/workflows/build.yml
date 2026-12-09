@@ -40,7 +40,9 @@ jobs:
           # were often busy); "Run workflow → github" uses a GitHub Mac instead. Windows stays on GitHub.
           - platform: mac
             runner: ${{ github.event.inputs.mac_runner == 'github' && '"macos-latest"' || '["self-hosted", "macOS"]' }}
-            args: --target universal-apple-darwin
+            # On the MacBook no .dmg: Finder / Spotlight / Dropbox grab the fresh disk image ("couldn't unmount - Resource
+            # busy"). Installed apps update from the .app.tar.gz anyway; a GitHub Mac still makes the .dmg.
+            args: ${{ github.event.inputs.mac_runner == 'github' && '--target universal-apple-darwin' || '--target universal-apple-darwin --bundles app' }}
             rust_targets: aarch64-apple-darwin,x86_64-apple-darwin
           - platform: windows
             runner: '"windows-latest"'
