@@ -13,7 +13,7 @@ name: iPhone app (AltStore)
 
 on:
   push:
-    branches: [main, ios-app] # ios-app: TEMPORARY while testing the Duo work
+    branches: [main]
     paths-ignore: ["**.md", "web/**", "release/**"]
   workflow_dispatch:
     inputs:

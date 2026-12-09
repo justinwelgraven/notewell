@@ -265,7 +265,9 @@ User-facing docs, setup and build steps: **README.md**.
   the build). Check the newest with `releases/latest/download/latest.json`, not memory.
 - Mac builds sometimes wait for a GitHub macOS runner and get cancelled after 15 min with no steps run: re-run only the failed
   job (`gh api -X POST repos/justinwelgraven/notewell/actions/runs/<id>/rerun-failed-jobs`); Windows is already published.
-- Justin uses: Windows PC (desktop app), MacBook, **iPhone Duo** (foldable; web version as Home Screen app — decided to stay on web, no native iOS app).
+- Justin uses: Windows PC (desktop app), MacBook, **iPhone Duo** (foldable) with the **native iPhone app** from AltStore
+  (since 2026-12-08; the Safari Home Screen version is no longer used). The iPhone work was developed on branch
+  `ios-app` and merged into main on 2026-12-09; iOS builds now run on pushes to main (self-hosted Mac runner).
 - Desktop: one-row toolbar (font choice removed; text size / align / indent in ⋯ More), "Text size & margins" panel, right-click note menu.
 - Web/iPhone: phone + unfolded layouts, keyboard formatting bar, edge-swipe, pull-to-sync, long-press menu, icon rail, sync line,
   Dropbox sign-in by pasting a code in the Home Screen app, "new version → Reload" notice, note text 15px / 14.5px.
