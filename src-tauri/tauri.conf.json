@@ -39,6 +39,13 @@
                    "createUpdaterArtifacts":  true
                },
     "plugins":  {
+                    "deep-link":  {
+                                      "desktop":  {
+                                                      "schemes":  [
+                                                                      "notewell"
+                                                                  ]
+                                                  }
+                                  },
                     "updater":  {
                                     "pubkey":  "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEIwQ0UyM0EwQjdBQUZBQ0QKUldUTitxcTNvQ1BPc1A4dGhVU3gyT2lLamYwNjBFWVVuY1pxTEZtM1FodC9ZcTFuWHlJZE1rbjAK",
                                     "endpoints":  [

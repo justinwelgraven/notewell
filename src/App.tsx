@@ -50,6 +50,7 @@ import { setRaindropNotesSource, useRaindropConnected } from "./lib/raindrop";
 import { getPrefs, setPrefs, usePrefs } from "./lib/prefs";
 import { isEmptySearch, matchesSearch, parseSearch } from "./lib/search";
 import { fillContent, fillPlaceholders, TEMPLATES, templatesNotebook, templatesOf } from "./lib/templates";
+import { findSavedPage, savedPageNote, UNREAD, unreadNotebook } from "./lib/unread";
 import { fetchLinkThumb, findReviewNote, REVIEWED, reviewContent, reviewedAsLinks, reviewedNotebook, reviewNoteTags, withCardImage } from "./lib/reviewedNotes";
 import { parseEmbed } from "./lib/embeds";
 import { isSchemeTag } from "./lib/reviewTags";
@@ -618,6 +619,26 @@ export default function App() {
     setMobilePane("editor");
   }, [data, view]);
 
+  /** "Save to Notewell" (share sheet / bookmark button): the page as a note in "Unread" (created when missing).
+   *  A page saved before is opened instead of saved twice. */
+  const saveToUnread = (url: string, title: string | null) => {
+    if (!data || !/^https?:\/\//i.test(url)) return;
+    const existing = findSavedPage(data.notes, url);
+    const now = Date.now();
+    let nb = unreadNotebook(data.notebooks);
+    const newNb = nb ? null : { id: uid(), name: UNREAD, createdAt: now };
+    nb = nb ?? newNb!;
+    const note = existing ?? savedPageNote(url, title, nb.id, now);
+    if (!existing) {
+      setData((d) => d && { ...d, notebooks: newNb ? [...d.notebooks, newNb] : d.notebooks, notes: [note, ...d.notes] });
+    }
+    setView({ kind: "notebook", id: existing ? existing.notebookId : nb.id });
+    setSearch("");
+    setSelectedId(note.id);
+    setMobilePane("editor");
+    setToast({ text: existing ? "Already saved — opened it" : `Saved to ${UNREAD}` });
+  };
+
   /** A copy of a note in the "Templates" notebook (created when missing). */
   const saveAsTemplate = (id: string) => {
     const src = data?.notes.find((n) => n.id === id);
@@ -983,7 +1004,12 @@ export default function App() {
   const openFromLink = useRef<(url: string) => void>(() => {});
   openFromLink.current = (url: string) => {
     const action = /^notewell:\/\/([a-z]+)/i.exec(url)?.[1]?.toLowerCase();
-    if (action === "new" || action === "checklist") {
+    if (action === "save") {
+      // notewell://save?url=<page>&title=<title> — iPhone share sheet, bookmark button on the computer.
+      const q = new URLSearchParams(url.slice(url.indexOf("?") + 1));
+      const page = q.get("url");
+      if (page) saveToUnread(page, q.get("title"));
+    } else if (action === "new" || action === "checklist") {
       createNote();
       if (action === "checklist") {
         window.setTimeout(() => window.dispatchEvent(new CustomEvent("notewell:native-cmd", { detail: { type: "checklist" } })), 450);
@@ -994,11 +1020,12 @@ export default function App() {
   };
   const linksReady = useRef(false);
   useEffect(() => {
-    if (!nativeShell || !data || linksReady.current) return;
+    // iPhone app and desktop app (Windows / Mac: the "Save to Notewell" bookmark button opens notewell://save).
+    if (!(nativeShell || isTauri) || !data || linksReady.current) return;
     linksReady.current = true;
     const drain = async () => {
       const { invoke } = await import("@tauri-apps/api/core");
-      const urls = await invoke<string[]>("ios_pending_urls").catch(() => [] as string[]);
+      const urls = await invoke<string[]>("pending_urls").catch(() => [] as string[]);
       urls.forEach((u) => openFromLink.current(u));
     };
     void drain();

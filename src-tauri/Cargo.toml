@@ -26,6 +26,8 @@ keyring = { version = "3", features = ["windows-native", "apple-native"] }
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
 tauri-plugin-global-shortcut = "2"
 tauri-plugin-single-instance = "2"
+# notewell:// links on Windows / Mac ("Save to Notewell" bookmark button in the browser).
+tauri-plugin-deep-link = "2"
 tauri-plugin-updater = "2"
 tauri-plugin-process = "2"
 

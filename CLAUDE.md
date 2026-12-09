@@ -237,6 +237,14 @@ User-facing docs, setup and build steps: **README.md**.
   (CFBundleURLTypes in Info.ios.plist) → Rust `RunEvent::Opened` → `PendingUrls` + event "notewell-open-url" → App
   `openFromLink` drains `ios_pending_urls`. Home Screen quick actions (UIApplicationShortcutItems) are added to the app
   delegate at runtime (`installShortcutHandler`) and open the same links.
+- **Save to Notewell → "Unread"** (2026-12-09): `notewell://save?url=…&title=…` → App `saveToUnread` (`lib/unread.ts`:
+  notebook "Unread" created when missing, title + linkPreview card / embed, same page = open the earlier note,
+  `samePage` ignores www / slash / #). Sources: iPhone share extension (`src-tauri/native-ios/share/
+  ShareViewController.swift`, opens the link through the responder chain → needs APPLICATION_EXTENSION_API_ONLY=NO;
+  added by scripts/add-ios-widgets.rb with the widgets) and, on the computer, a bookmarklet (README) → desktop app:
+  `tauri-plugin-deep-link` (scheme in tauri.conf.json plugins.deep-link; Windows `register("notewell")` at start,
+  link arrives as an argument → single-instance callback / std::env::args; Mac `RunEvent::Opened`). Links wait in
+  `links::PendingUrls` (src-tauri/src/links.rs, shared with iOS) until the page calls `pending_urls`.
 ## Releasing
 - Git repo lives on the Windows PC only (`.git` is Dropbox-ignored). Commit + `git push` to `main` = release:
   GitHub Actions builds/signs Mac + Windows as `v0.1.<run>` (auto-update via `tauri-plugin-updater`, `latest.json` on GitHub releases),

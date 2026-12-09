@@ -1,5 +1,6 @@
 mod dropbox;
 mod files;
+mod links;
 #[cfg(target_os = "ios")]
 mod ios;
 mod raindrop;
@@ -448,8 +449,8 @@ pub fn run() {
         .plugin(tauri_plugin_notewell_native::init());
     #[cfg(target_os = "ios")]
     let builder = builder
-        .manage(ios::PendingUrls::default())
-        .invoke_handler(tauri::generate_handler![ios::ios_set_theme, ios::ios_pending_urls])
+        .manage(links::PendingUrls::default())
+        .invoke_handler(tauri::generate_handler![ios::ios_set_theme, links::pending_urls])
         .setup(|app| {
             if let Some(w) = app.get_webview_window("main") {
                 ios::calm_webview(&w);
@@ -462,7 +463,7 @@ pub fn run() {
         #[cfg(target_os = "ios")]
         {
             if let tauri::RunEvent::Opened { urls } = _event {
-                ios::open_urls(_app, urls.into_iter().map(|u| u.to_string()).collect());
+                links::open_urls(_app, urls.into_iter().map(|u| u.to_string()).collect());
             }
         }
     });
@@ -479,11 +480,15 @@ pub fn run() {
     let builder = tauri::Builder::default().manage(Quitting(AtomicBool::new(false)));
 
     #[cfg(desktop)]
-    let builder = builder.plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+    let builder = builder.plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
         // Starting Notewell again just brings the open window forward,
-        // so two copies never overwrite each other's notes.
+        // so two copies never overwrite each other's notes. On Windows a notewell:// link (the "Save to Notewell"
+        // bookmark button) starts Notewell with the link as an argument: hand it to the running app.
+        links::open_urls(app, args);
         show_main(app);
     }));
+    // Registers notewell:// with Windows (Mac: in the app bundle's Info.plist, from tauri.conf.json).
+    let builder = builder.plugin(tauri_plugin_deep_link::init());
 
     let builder = builder.plugin(tauri_plugin_opener::init());
 
@@ -507,6 +512,15 @@ pub fn run() {
                     .build(),
             )
             .setup(|app| {
+                #[cfg(windows)]
+                {
+                    use tauri_plugin_deep_link::DeepLinkExt;
+                    if let Err(e) = app.deep_link().register("notewell") {
+                        eprintln!("Could not register notewell:// links: {e}");
+                    }
+                }
+                // Started by a notewell:// link (Windows passes it as an argument).
+                links::open_urls(app.handle(), std::env::args().collect());
                 let quick = Shortcut::new(Some(quick_note_modifiers()), Code::KeyN);
                 if let Err(e) = app.global_shortcut().register(quick) {
                     eprintln!("Could not register {QUICK_LABEL} (another app may be using it): {e}");
@@ -524,7 +538,9 @@ pub fn run() {
             _ => {}
         })
         .manage(dropbox::DropboxState::default())
+        .manage(links::PendingUrls::default())
         .invoke_handler(tauri::generate_handler![
+            links::pending_urls,
             #[cfg(windows)]
             set_caption_colors,
             load_data,
@@ -562,6 +578,12 @@ pub fn run() {
             // Clicking the Dock icon while the window is hidden brings it back.
             #[cfg(target_os = "macos")]
             tauri::RunEvent::Reopen { .. } => show_main(app),
+            // Mac: a notewell:// link (the "Save to Notewell" bookmark button) arrives as an event.
+            #[cfg(target_os = "macos")]
+            tauri::RunEvent::Opened { urls } => {
+                links::open_urls(app, urls.into_iter().map(|u| u.to_string()).collect());
+                show_main(app);
+            }
             _ => {}
         });
 }

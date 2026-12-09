@@ -39,22 +39,3 @@ pub fn ios_set_theme(app: tauri::AppHandle, dark: bool, system: Option<bool>) {
         }
     });
 }
-
-/// `notewell://new`, `notewell://checklist`, `notewell://search` (widgets, Home Screen quick actions) that arrived
-/// before the page was ready to handle them; the page takes them once on start (`ios_pending_urls`).
-#[derive(Default)]
-pub struct PendingUrls(pub std::sync::Mutex<Vec<String>>);
-
-#[tauri::command]
-pub fn ios_pending_urls(state: tauri::State<'_, PendingUrls>) -> Vec<String> {
-    std::mem::take(&mut *state.0.lock().unwrap())
-}
-
-/// An app link arrived: keep it for a page that isn't ready yet, and tell a running page right away.
-pub fn open_urls(app: &tauri::AppHandle, urls: Vec<String>) {
-    use tauri::{Emitter, Manager};
-    if let Some(state) = app.try_state::<PendingUrls>() {
-        state.0.lock().unwrap().extend(urls.iter().cloned());
-    }
-    let _ = app.emit("notewell-open-url", urls);
-}

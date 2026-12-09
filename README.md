@@ -81,6 +81,20 @@ changes by Dropbox right away, so they usually appear within 2–5 seconds.
 If the same note was changed on two devices before syncing, the newer version is kept and the other
 is saved as "… (conflicted copy)" — nothing is lost.
 
+## Save web pages to "Unread"
+
+Any page becomes a note in the notebook **Unread** (made the first time): the page's title and a link card.
+Saving a page you saved before opens that note instead.
+
+- **iPhone (Notewell app):** tap Share in Safari, Edge or any app → **Notewell**. (First time: scroll the app row to
+  the end → More → turn on Notewell.)
+- **Computer (Safari, Edge, Chrome…):** make a bookmark on the bookmarks bar named *Save to Notewell* with this as its
+  address, then click it on any page. The browser asks once whether it may open Notewell.
+
+```
+javascript:location.href='notewell://save?url='+encodeURIComponent(location.href)+'&title='+encodeURIComponent(document.title)
+```
+
 ## Shortcuts
 Press **Ctrl+/** (⌘/ on Mac) in the app for the full list. Highlights:
 
