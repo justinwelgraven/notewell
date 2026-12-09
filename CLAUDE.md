@@ -272,8 +272,10 @@ User-facing docs, setup and build steps: **README.md**.
 ## Current state (2026-12-05)
 - Latest desktop release **v0.1.71** (Windows + Mac, auto-update), web app published with every push (Settings → bottom shows
   the build). Check the newest with `releases/latest/download/latest.json`, not memory.
-- Mac builds sometimes wait for a GitHub macOS runner and get cancelled after 15 min with no steps run: re-run only the failed
-  job (`gh api -X POST repos/justinwelgraven/notewell/actions/runs/<id>/rerun-failed-jobs`); Windows is already published.
+- Desktop release (build.yml): the Mac app is built on Justin's MacBook (self-hosted runner `[self-hosted, macOS]`, the
+  same one as the iPhone app; jobs take turns) since 2026-12-09; Windows stays on GitHub (`windows-latest`). Run workflow
+  → mac_runner "github" builds the Mac app on a GitHub Mac instead (those were often busy: cancelled after 15 min
+  "not acquired"). The MacBook must be on and awake for a release to finish.
 - Justin uses: Windows PC (desktop app), MacBook, **iPhone Duo** (foldable) with the **native iPhone app** from AltStore
   (since 2026-12-08; the Safari Home Screen version is no longer used). The iPhone work was developed on branch
   `ios-app` and merged into main on 2026-12-09; iOS builds now run on pushes to main (self-hosted Mac runner).

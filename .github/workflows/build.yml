@@ -14,6 +14,12 @@ on:
     branches: [main]
     paths-ignore: ["**.md", "web/**", "release/**"]
   workflow_dispatch:
+    inputs:
+      mac_runner:
+        description: "Mac build on: mac = Justin's MacBook (default), github = a GitHub Mac (backup)"
+        type: choice
+        options: [mac, github]
+        default: mac
 
 permissions:
   contents: write # create releases
@@ -30,13 +36,17 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - platform: macos-latest
+          # The Mac app is built on Justin's MacBook (self-hosted runner, also used for the iPhone app — GitHub's Macs
+          # were often busy); "Run workflow → github" uses a GitHub Mac instead. Windows stays on GitHub.
+          - platform: mac
+            runner: ${{ github.event.inputs.mac_runner == 'github' && '"macos-latest"' || '["self-hosted", "macOS"]' }}
             args: --target universal-apple-darwin
             rust_targets: aarch64-apple-darwin,x86_64-apple-darwin
-          - platform: windows-latest
+          - platform: windows
+            runner: '"windows-latest"'
             args: ""
             rust_targets: ""
-    runs-on: ${{ matrix.platform }}
+    runs-on: ${{ fromJSON(matrix.runner) }}
     steps:
       - uses: actions/checkout@v7
 
