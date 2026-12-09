@@ -10,6 +10,8 @@ import WidgetKit
 private let newNote = URL(string: "notewell://new")!
 private let newChecklist = URL(string: "notewell://checklist")!
 private let search = URL(string: "notewell://search")!
+/// Just opens the app where you left off (the page ignores actions it doesn't know).
+private let openApp = URL(string: "notewell://open")!
 
 struct QuickEntry: TimelineEntry {
   let date: Date
@@ -97,9 +99,54 @@ struct QuickWidget: Widget {
   }
 }
 
+/// Two tiles side by side (medium size = two small widgets wide): left opens Notewell, right starts a new note.
+struct PairView: View {
+  var body: some View {
+    HStack(spacing: 10) {
+      Link(destination: openApp) {
+        VStack(alignment: .leading, spacing: 6) {
+          Image(systemName: "note.text").font(.title.weight(.semibold))
+          Spacer(minLength: 0)
+          Text("Notewell").font(.headline)
+          Text("Open notes").font(.caption).foregroundStyle(.secondary)
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+        .background(.fill.tertiary, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+      }
+      Link(destination: newNote) {
+        VStack(alignment: .leading, spacing: 6) {
+          Image(systemName: "square.and.pencil").font(.title.weight(.semibold))
+          Spacer(minLength: 0)
+          Text("New Note").font(.headline)
+          Text("Start writing").font(.caption).foregroundStyle(.secondary)
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+        .background(.fill.tertiary, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+      }
+    }
+    .padding(12) // own margins (contentMarginsDisabled), a little tighter than the system's
+    .containerBackground(.background, for: .widget)
+  }
+}
+
+struct PairWidget: Widget {
+  var body: some WidgetConfiguration {
+    StaticConfiguration(kind: "NotewellPair", provider: QuickProvider()) { _ in
+      PairView()
+    }
+    .configurationDisplayName("Notewell + New Note")
+    .description("Open Notewell, or start a new note.")
+    .supportedFamilies([.systemMedium])
+    .contentMarginsDisabled()
+  }
+}
+
 @main
 struct NotewellWidgets: WidgetBundle {
   var body: some Widget {
+    PairWidget()
     QuickWidget()
   }
 }
