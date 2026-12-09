@@ -230,13 +230,21 @@ User-facing docs, setup and build steps: **README.md**.
   pictures (`lib/nativeThumbs.ts`, 120 px JPEG data URLs), reopen last list/note (localStorage `notewell-native-last`,
   action "column"), note text follows iOS text size (`applyDynamicType`, --dyn-scale), tap on a link opens it
   (touchend, no editor focus).
-  Widgets + quick actions (2026-12-08): `src-tauri/native-ios/widgets/NotewellWidgets.swift` (WidgetKit, small/medium/
-  Lock Screen, links only — no note contents: that would need an App Group, unclear with AltStore free signing) is
-  added to the CI-generated Xcode project by `scripts/add-ios-widgets.rb` + `xcodegen generate`; if that build fails
-  the workflow builds once more without widgets (warning in the run). Links `notewell://new|checklist|search`
-  (CFBundleURLTypes in Info.ios.plist) → Rust `RunEvent::Opened` → `PendingUrls` + event "notewell-open-url" → App
-  `openFromLink` drains `ios_pending_urls`. Home Screen quick actions (UIApplicationShortcutItems) are added to the app
-  delegate at runtime (`installShortcutHandler`) and open the same links.
+  Widgets (2026-12-08/09, `src-tauri/native-ios/widgets/NotewellWidgets.swift`, added to the CI-generated Xcode project
+  by `scripts/add-ios-widgets.rb` + `xcodegen generate`; if that build fails the workflow builds once more without the
+  extensions): "Latest Notes" (small / medium / large: newest notes, counts, buttons), "Notewell + New Note" (medium,
+  two tiles), "Quick Note" (small, medium with 4 buttons, Lock Screen). Note data: App sends `widgetJson` (2 s after
+  changes) → Swift `writeWidgetData` → UserDefaults of the App Group (id from Info.plist `ALTAppGroups`, which AltStore
+  writes; default group.com.notewell.desktop) + `WidgetCenter.reloadAllTimelines`. The group entitlement is put on the
+  .ipa by `scripts/ios-app-group.sh` (ad-hoc codesign of the app + widget extension; AltStore keeps it when re-signing);
+  without it the widget shows "Open Notewell…". Untested on a device as of 2026-12-09.
+  Links `notewell://new|checklist|search|open|note?id=|save?…` (CFBundleURLTypes in Info.ios.plist): the Tauri side did
+  NOT deliver them on iOS (Justin: "New note" reopened the last note), so the Swift plugin wraps the app delegate's
+  `application:openURL:options:` and the scene delegate's `scene:openURLContexts:` (`installLinkHandlers`, forwarding to
+  the originals), plus the quick-action handlers. Links before the page started the frame go back in `start`'s answer
+  (`startLinks`), later ones as action "link". App `openFromLink`: waits for the notes to load, ignores a repeat within
+  3 s (Rust `RunEvent::Opened` → `pending_urls` may deliver the same link), skips "reopen last note" when a link opened
+  the app, and re-measures the layout afterwards.
 - **Save to Notewell → "Unread"** (2026-12-09): `notewell://save?url=…&title=…` → App `saveToUnread` (`lib/unread.ts`:
   notebook "Unread" created when missing, title + linkPreview card / embed, same page = open the earlier note,
   `samePage` ignores www / slash / #). Sources: iPhone share extension (`src-tauri/native-ios/share/

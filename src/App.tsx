@@ -6,7 +6,7 @@ import { listen } from "@tauri-apps/api/event";
 import { Resizer, useStoredNumber } from "./components/Resizer";
 import { docText, findThumb, relativeDate, seedData, uid } from "./lib/util";
 import { nativeThumb, onNativeThumbs } from "./lib/nativeThumbs";
-import { applyDynamicType, pushNative, startNative, type NativeAction, type NativePlace, type NativeRow } from "./lib/nativeShell";
+import { applyDynamicType, pushNative, startLinks, startNative, type NativeAction, type NativePlace, type NativeRow } from "./lib/nativeShell";
 import Sidebar from "./components/Sidebar";
 import NoteList, { groupLabel } from "./components/NoteList";
 import EditorPane from "./components/EditorPane";
@@ -958,6 +958,9 @@ export default function App() {
       document.documentElement.classList.add("native-shell");
       window.dispatchEvent(new Event("resize")); // the page now just fills the native frame's note area
       applyDynamicType();
+      // A widget / share / quick action that opened the app: handled once the notes are there (and it decides what's
+      // shown, instead of reopening the last note).
+      waitingLinks.current.push(...startLinks);
       setNativeShell(true);
       setMobilePane("editor");
       nativeOpen.current = false; // the layout switch only — not a request to open a note
@@ -972,6 +975,8 @@ export default function App() {
   useEffect(() => {
     if (!nativeShell || !data || restoredNative.current) return;
     restoredNative.current = true;
+    // Opened by a widget / share / quick action: that decides what's shown, not where you left off.
+    if (lastLink.current.at || waitingLinks.current.length) return;
     try {
       const last = JSON.parse(localStorage.getItem("notewell-native-last") || "null") as {
         view?: View;
@@ -1002,9 +1007,30 @@ export default function App() {
   // iPhone app: opened from a widget or a quick action (long press on the icon): notewell://new · checklist · search.
   // Links wait in Rust until the page takes them (also the one that launched the app).
   const openFromLink = useRef<(url: string) => void>(() => {});
+  const lastLink = useRef({ url: "", at: 0 });
+  const waitingLinks = useRef<string[]>([]);
   openFromLink.current = (url: string) => {
+    // Notes not loaded yet (the link started the app): handle it once they are.
+    if (!data) {
+      waitingLinks.current.push(url);
+      return;
+    }
+    // The same link can arrive twice (native frame + Rust): once is enough.
+    if (url === lastLink.current.url && Date.now() - lastLink.current.at < 3000) return;
+    lastLink.current = { url, at: Date.now() };
+    // Opened from a widget while the app was starting: measure the note area again once the frame has settled
+    // (the note was laid out a little too low).
+    window.setTimeout(() => window.dispatchEvent(new Event("resize")), 450);
     const action = /^notewell:\/\/([a-z]+)/i.exec(url)?.[1]?.toLowerCase();
-    if (action === "save") {
+    if (action === "note") {
+      // A note tapped in the "Latest notes" widget.
+      const id = new URLSearchParams(url.slice(url.indexOf("?") + 1)).get("id");
+      const note = id ? data.notes.find((n) => n.id === id && n.trashedAt === null) : undefined;
+      if (note) {
+        setSelectedId(note.id);
+        setMobilePane("editor");
+      }
+    } else if (action === "save") {
       // notewell://save?url=<page>&title=<title> — iPhone share sheet, bookmark button on the computer.
       const q = new URLSearchParams(url.slice(url.indexOf("?") + 1));
       const page = q.get("url");
@@ -1018,6 +1044,12 @@ export default function App() {
       pushNative({ focusSearch: true, at: Date.now() });
     }
   };
+  useEffect(() => {
+    if (!data || !waitingLinks.current.length) return;
+    const links = waitingLinks.current;
+    waitingLinks.current = [];
+    links.forEach((u) => openFromLink.current(u));
+  }, [data]);
   const linksReady = useRef(false);
   useEffect(() => {
     // iPhone app and desktop app (Windows / Mac: the "Save to Notewell" bookmark button opens notewell://save).
@@ -1102,6 +1134,37 @@ export default function App() {
       toast: { text: toast?.text ?? "", action: toast?.undo ? (toast.actionLabel ?? "Undo") : "", key: Date.now() },
     });
   }, [nativeShell, toast]);
+  // iPhone app: what the "Latest notes" widget shows — newest notes and a few counts (written to the App Group by the
+  // native frame). Sent a moment after changes settle, not on every keystroke.
+  const widgetJson = useMemo(() => {
+    if (!nativeShell || !data) return "";
+    const live = data.notes.filter((n) => n.trashedAt === null);
+    const templates = templatesNotebook(data.notebooks)?.id;
+    const unreadNb = unreadNotebook(data.notebooks)?.id;
+    const latest = live
+      .filter((n) => n.notebookId !== templates)
+      .sort((a, b) => b.updatedAt - a.updatedAt)
+      .slice(0, 6)
+      .map((n) => ({
+        id: n.id,
+        title: n.title.trim() || "Untitled",
+        snippet: n.text.replace(/\s+/g, " ").trim().slice(0, 90),
+        when: relativeDate(n.updatedAt),
+        pinned: !!n.pinned,
+      }));
+    return JSON.stringify({
+      notes: latest,
+      total: live.length,
+      reminders: live.filter((n) => n.remindAt).length,
+      unread: unreadNb ? live.filter((n) => n.notebookId === unreadNb).length : 0,
+      synced: "",
+    });
+  }, [nativeShell, data]);
+  useEffect(() => {
+    if (!widgetJson) return;
+    const t = window.setTimeout(() => pushNative({ widgetJson }), 2000);
+    return () => window.clearTimeout(t);
+  }, [widgetJson]);
   const prefsNow = usePrefs();
   useEffect(() => {
     if (!nativeShell) return;
@@ -1203,6 +1266,9 @@ export default function App() {
         break;
       case "column":
         nativeColumn.current = a.text === "detail" ? "detail" : "list";
+        break;
+      case "link":
+        if (a.text) openFromLink.current(a.text);
         break;
       case "keyboard":
         setNativeKeyboard(a.text === "open");

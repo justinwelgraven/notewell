@@ -49,6 +49,8 @@ export interface NativeUpdate {
   at?: number;
   /** A notice for the native banner; empty text hides it. */
   toast?: { text: string; action: string; key: number };
+  /** Data for the "Latest notes" widget (JSON). */
+  widgetJson?: string;
 }
 
 export interface NativeFormat {
@@ -73,13 +75,17 @@ export type NativeAction = { type: string; id?: string; text?: string; kind?: st
 export let nativeStatus = "not the iPhone app";
 
 /** Starts the native frame; resolves true when it's showing (false: old app build without it, or not the iPhone app). */
+/** Links (notewell://…) that opened the app before the page started the frame; handed over by `start`. */
+export let startLinks: string[] = [];
+
 export async function startNative(onAction: (a: NativeAction) => void): Promise<boolean> {
   if (!isNativeIOS) return false;
   nativeStatus = "starting…";
   try {
     const { invoke, addPluginListener } = await import("@tauri-apps/api/core");
     await addPluginListener<NativeAction>("notewell-native", "action", (a) => onAction(a));
-    await invoke("plugin:notewell-native|start");
+    const started = await invoke<{ links?: string }>("plugin:notewell-native|start");
+    startLinks = (started?.links ?? "").split("\n").filter(Boolean);
     nativeStatus = "on";
     return true;
   } catch (e) {

@@ -12,6 +12,7 @@ import WebKit
 import ObjectiveC
 import PhotosUI
 import UniformTypeIdentifiers
+import WidgetKit
 
 // MARK: - What the page sends
 
@@ -104,6 +105,17 @@ struct UpdateArgs: Decodable {
   let focusSearch: Bool?
   /// A notice to show (empty text = none).
   let toast: ToastInfo?
+  /// What the "Latest notes" widget shows (JSON, see widgets/NotewellWidgets.swift WidgetData).
+  let widgetJson: String?
+}
+
+/// Hands the widgets their data through the shared App Group (AltStore's real group id is in ALTAppGroups), then has
+/// iOS redraw them. Without the group this writes to the app's own settings and the widgets just show no notes.
+func writeWidgetData(_ json: String) {
+  let groups = Bundle.main.object(forInfoDictionaryKey: "ALTAppGroups") as? [String] ?? []
+  guard let defaults = UserDefaults(suiteName: groups.first ?? "group.com.notewell.desktop") else { return }
+  defaults.set(Data(json.utf8), forKey: "widget")
+  WidgetCenter.shared.reloadAllTimelines()
 }
 
 // MARK: - Model
@@ -1171,18 +1183,80 @@ class NotewellNativePlugin: Plugin {
   /// The window's original root (the plain web view controller), kept alive while the frame is shown.
   var previousRoot: UIViewController?
 
-  /// Long press on the app icon (Info.ios.plist UIApplicationShortcutItems): turned into the same notewell:// link
-  /// the widgets use, so one path (Rust RunEvent::Opened → the page) handles both.
-  static func installShortcutHandler() {
-    guard let delegate = UIApplication.shared.delegate, let cls = object_getClass(delegate) else { return }
-    let sel = NSSelectorFromString("application:performActionForShortcutItem:completionHandler:")
-    let block: @convention(block) (AnyObject, UIApplication, UIApplicationShortcutItem, @escaping @convention(block) (Bool) -> Void) -> Void = {
-      _, app, item, done in
-      let action = item.type.replacingOccurrences(of: "com.notewell.", with: "")
-      if let url = URL(string: "notewell://\(action)") { app.open(url) }
-      done(true)
+  // MARK: notewell:// links (widgets, quick actions, share sheet)
+  //
+  // Caught here, in the app's own URL handling: the Tauri side didn't pass them on (Justin, 2026-12-09: "New note"
+  // only reopened the last note). They wait until the page has started the frame, then go to it as action "link".
+
+  private static weak var current: NotewellNativePlugin?
+  private static var started = false
+  private static var pendingLinks: [String] = []
+
+  static func receive(_ url: URL) {
+    guard url.scheme?.lowercased() == "notewell" else { return }
+    DispatchQueue.main.async {
+      if started, let plugin = current {
+        plugin.trigger("action", data: ["type": "link", "text": url.absoluteString])
+      } else {
+        pendingLinks.append(url.absoluteString)
+      }
     }
-    class_addMethod(cls, sel, imp_implementationWithBlock(unsafeBitCast(block, to: AnyObject.self)), "v@:@@@?")
+  }
+
+  /// Puts `make(original)` in place of `sel` on `cls`, keeping the original (own or inherited) to call on.
+  private static func wrap(_ cls: AnyClass, _ sel: Selector, _ types: String, _ make: (IMP?) -> IMP) {
+    let original = class_getInstanceMethod(cls, sel).map(method_getImplementation)
+    let imp = make(original)
+    if !class_addMethod(cls, sel, imp, types), let method = class_getInstanceMethod(cls, sel) {
+      method_setImplementation(method, imp)
+    }
+  }
+
+  static func installLinkHandlers() {
+    let app = UIApplication.shared
+    if let delegate = app.delegate, let cls = object_getClass(delegate) {
+      // A link opening the app (widget, share sheet, quick action).
+      let openSel = NSSelectorFromString("application:openURL:options:")
+      typealias OpenFn = @convention(c) (AnyObject, Selector, AnyObject, NSURL, NSDictionary) -> Bool
+      wrap(cls, openSel, "B@:@@@") { original in
+        let block: @convention(block) (AnyObject, AnyObject, NSURL, NSDictionary) -> Bool = { this, app, url, options in
+          receive(url as URL)
+          if let original { return unsafeBitCast(original, to: OpenFn.self)(this, openSel, app, url, options) }
+          return true
+        }
+        return imp_implementationWithBlock(unsafeBitCast(block, to: AnyObject.self))
+      }
+      // Long press on the app icon (Info.ios.plist UIApplicationShortcutItems).
+      let shortcutSel = NSSelectorFromString("application:performActionForShortcutItem:completionHandler:")
+      let shortcut: @convention(block) (AnyObject, UIApplication, UIApplicationShortcutItem, @escaping @convention(block) (Bool) -> Void) -> Void = {
+        _, _, item, done in
+        let action = item.type.replacingOccurrences(of: "com.notewell.", with: "")
+        if let url = URL(string: "notewell://\(action)") { receive(url) }
+        done(true)
+      }
+      class_addMethod(cls, shortcutSel, imp_implementationWithBlock(unsafeBitCast(shortcut, to: AnyObject.self)), "v@:@@@?")
+    }
+    // Apps with scenes get links and quick actions through the scene delegate instead.
+    for scene in app.connectedScenes {
+      guard let delegate = scene.delegate, let cls = object_getClass(delegate) else { continue }
+      let contextsSel = NSSelectorFromString("scene:openURLContexts:")
+      typealias ContextsFn = @convention(c) (AnyObject, Selector, AnyObject, NSSet) -> Void
+      wrap(cls, contextsSel, "v@:@@") { original in
+        let block: @convention(block) (AnyObject, AnyObject, NSSet) -> Void = { this, scene, contexts in
+          for case let context as UIOpenURLContext in contexts { receive(context.url) }
+          if let original { unsafeBitCast(original, to: ContextsFn.self)(this, contextsSel, scene, contexts) }
+        }
+        return imp_implementationWithBlock(unsafeBitCast(block, to: AnyObject.self))
+      }
+      let sceneShortcutSel = NSSelectorFromString("windowScene:performActionForShortcutItem:completionHandler:")
+      let sceneShortcut: @convention(block) (AnyObject, UIWindowScene, UIApplicationShortcutItem, @escaping @convention(block) (Bool) -> Void) -> Void = {
+        _, _, item, done in
+        let action = item.type.replacingOccurrences(of: "com.notewell.", with: "")
+        if let url = URL(string: "notewell://\(action)") { receive(url) }
+        done(true)
+      }
+      class_addMethod(cls, sceneShortcutSel, imp_implementationWithBlock(unsafeBitCast(sceneShortcut, to: AnyObject.self)), "v@:@@@?")
+    }
   }
 
   private var keyboardObservers: [NSObjectProtocol] = []
@@ -1190,7 +1264,8 @@ class NotewellNativePlugin: Plugin {
 
   @objc public override func load(webview: WKWebView) {
     self.webview = webview
-    NotewellNativePlugin.installShortcutHandler()
+    NotewellNativePlugin.current = self
+    NotewellNativePlugin.installLinkHandlers()
     // Tell the page when the keyboard comes and goes (it switches to its typing layout at once).
     let center = NotificationCenter.default
     keyboardObservers = [
@@ -1218,7 +1293,12 @@ class NotewellNativePlugin: Plugin {
   @objc public func start(_ invoke: Invoke) {
     DispatchQueue.main.async {
       if self.install() {
-        invoke.resolve(["native": true])
+        // Links that arrived while the app was starting (the widget / share sheet that opened it) go back with the
+        // answer, so the page knows before it decides what to show.
+        let links = NotewellNativePlugin.pendingLinks.joined(separator: "\n")
+        NotewellNativePlugin.pendingLinks = []
+        NotewellNativePlugin.started = true
+        invoke.resolve(["native": true, "links": links])
       } else {
         invoke.reject("The native frame couldn't be set up")
       }
@@ -1271,6 +1351,7 @@ class NotewellNativePlugin: Plugin {
     if let theme = a.theme, model.theme != theme { model.theme = theme }
     if let format = a.format { keyboardBar.format = format }
     if let settings = a.settings, model.settings != settings { model.settings = settings }
+    if let json = a.widgetJson { writeWidgetData(json) }
     if let toast = a.toast {
       withAnimation(.snappy) { model.toast = toast.text.isEmpty ? nil : toast }
     }

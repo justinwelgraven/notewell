@@ -101,6 +101,8 @@ jobs:
           IPA=$(find src-tauri/gen/apple/build -name "*.ipa" | head -n 1)
           if [ -z "$IPA" ]; then echo "No .ipa found"; find src-tauri/gen/apple/build -maxdepth 3; exit 1; fi
           cp "$IPA" Notewell.ipa
+          # Widgets with your latest notes: App Group via an ad-hoc signature (AltStore keeps it). Never blocks a release.
+          bash scripts/ios-app-group.sh Notewell.ipa || echo "::warning::Couldn't add the App Group; widgets will show no notes."
           node scripts/altstore-source.mjs 1.0.${{ github.run_number }} Notewell.ipa altstore.json
 
       - name: Publish to release "ios"
