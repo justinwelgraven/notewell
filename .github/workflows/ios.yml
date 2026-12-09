@@ -36,9 +36,9 @@ jobs:
     # Xcode 27 + iOS 27 SDK: iPhone Duo support (side toolbars) comes with it.
     runs-on: ${{ github.event.inputs.runner == 'github' && 'xcode-27' || fromJSON('["self-hosted", "macOS", "xcode-27"]') }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: lts/*
           cache: npm
