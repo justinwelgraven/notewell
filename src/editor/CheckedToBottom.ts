@@ -10,6 +10,7 @@ import { Extension } from "@tiptap/core";
 import type { Node as PMNode } from "@tiptap/pm/model";
 import { Plugin, PluginKey, TextSelection, type EditorState, type Transaction } from "@tiptap/pm/state";
 import { getPrefs } from "../lib/prefs";
+import { nodeAtSafe } from "./safeNode";
 
 /** The task item whose checkbox the transaction toggled, if that's all it did. */
 function toggledItem(tr: Transaction, before: EditorState, after: EditorState): number | null {
@@ -17,8 +18,8 @@ function toggledItem(tr: Transaction, before: EditorState, after: EditorState): 
   const json = tr.steps[0].toJSON() as { stepType?: string; pos?: number; from?: number; attr?: string };
   const pos = json.stepType === "attr" && json.attr === "checked" ? json.pos : json.stepType === "replaceAround" ? json.from : undefined;
   if (typeof pos !== "number") return null;
-  const a = before.doc.nodeAt(pos);
-  const b = after.doc.nodeAt(pos);
+  const a = nodeAtSafe(before.doc, pos);
+  const b = nodeAtSafe(after.doc, pos);
   if (!a || !b || a.type.name !== "taskItem" || b.type.name !== "taskItem") return null;
   if (!!a.attrs.checked === !!b.attrs.checked || a.content !== b.content) return null;
   return pos;

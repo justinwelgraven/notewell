@@ -9,6 +9,7 @@ import { Extension } from "@tiptap/core";
 import type { Node as PMNode } from "@tiptap/pm/model";
 import { Plugin, PluginKey } from "@tiptap/pm/state";
 import { Decoration, DecorationSet, type EditorView } from "@tiptap/pm/view";
+import { nodeAtSafe } from "./safeNode";
 
 export const foldKey = new PluginKey<DecorationSet>("foldSections");
 
@@ -71,7 +72,7 @@ function chevron(view: EditorView, pos: number, collapsed: boolean): HTMLElement
 }
 
 export function toggleFold(view: EditorView, pos: number) {
-  const node = view.state.doc.nodeAt(pos);
+  const node = nodeAtSafe(view.state.doc, pos);
   if (!node || node.type.name !== "heading") return;
   const tr = view.state.tr.setNodeMarkup(pos, undefined, { ...node.attrs, collapsed: !node.attrs.collapsed });
   view.dispatch(tr.setMeta("addToHistory", false));

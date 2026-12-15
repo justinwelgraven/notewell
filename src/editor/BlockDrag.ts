@@ -12,6 +12,7 @@ import { Fragment, type Node as PMNode } from "@tiptap/pm/model";
 import { Plugin, PluginKey, TextSelection, type EditorState, type Transaction } from "@tiptap/pm/state";
 import type { EditorView } from "@tiptap/pm/view";
 import { foldedRanges, sectionEnd } from "./FoldSections";
+import { nodeAtSafe } from "./safeNode";
 
 const ITEM_TYPES = new Set(["listItem", "taskItem"]);
 const isTouch = typeof window !== "undefined" && window.matchMedia?.("(hover: none)").matches;
@@ -403,7 +404,7 @@ class DragView {
     if (this.dragging) return;
     if (this.current) {
       // Positions may have shifted: re-find the block under the handle next time the mouse moves.
-      const n = view.state.doc.nodeAt(this.current.pos);
+      const n = nodeAtSafe(view.state.doc, this.current.pos);
       if (n !== this.current.node) this.handle.classList.remove("is-shown");
     }
   }
@@ -443,7 +444,7 @@ class DragView {
     } catch {}
     if (!p) return;
     const { state } = this.view;
-    if (state.doc.nodeAt(p.block.pos) !== p.block.node) return;
+    if (nodeAtSafe(state.doc, p.block.pos) !== p.block.node) return;
     try {
       this.view.dispatch(state.tr.setSelection(TextSelection.near(state.doc.resolve(p.block.pos + 1))));
     } catch {}
@@ -590,7 +591,7 @@ class DragView {
     if (!d?.drop || d.drop.stay) return;
     const { state } = this.view;
     // The document must not have changed under the drag (e.g. a sync): check the source is still there.
-    if (state.doc.nodeAt(d.src.pos) !== d.src.node) return;
+    if (nodeAtSafe(state.doc, d.src.pos) !== d.src.node) return;
     const tr = moveTr(state, d.src, d.drop.pos, d.drop.wrapIn);
     if (tr) {
       this.view.dispatch(tr);

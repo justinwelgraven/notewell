@@ -15,6 +15,7 @@ import { Icon } from "../components/Icon";
 import { replaceWithLink } from "./SmartPaste";
 import { notesWithBookmark } from "../lib/raindrop";
 import { currentNoteForLinks } from "./NoteLink";
+import { nodeAtSafe } from "./safeNode";
 
 /** A website "bookmark card": title, description, image and site name of a pasted link. */
 export const LinkPreview = Node.create({
@@ -106,7 +107,7 @@ function LinkPreviewView({
       if (cancelled) return;
       const pos = getPos();
       if (typeof pos !== "number") return;
-      const current = editor.state.doc.nodeAt(pos);
+      const current = nodeAtSafe(editor.state.doc, pos);
       if (!current || current.type.name !== "linkPreview") return;
       // Metadata arriving later shouldn't become its own undo step.
       const tr = editor.state.tr
