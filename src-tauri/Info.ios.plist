@@ -8,6 +8,9 @@
   <string>Notewell uses the camera to add photos to your notes.</string>
   <key>NSMicrophoneUsageDescription</key>
   <string>Notewell uses the microphone to record audio clips in your notes.</string>
+  <!-- "Transcribe" on an audio clip (Recognition.swift). -->
+  <key>NSSpeechRecognitionUsageDescription</key>
+  <string>Notewell turns the audio clips in your notes into text, so you can read and search them.</string>
 
   <!-- notewell://new · notewell://checklist · notewell://search — used by the widgets and the quick actions. -->
   <key>CFBundleURLTypes</key>

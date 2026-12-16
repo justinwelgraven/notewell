@@ -1,0 +1,13 @@
+# Automatically generated - DO NOT EDIT!
+
+"$schema" = "../../schemas/schema.json"
+
+[[permission]]
+identifier = "allow-webpage"
+description = "Enables the webpage command without any pre-configured scope."
+commands.allow = ["webpage"]
+
+[[permission]]
+identifier = "deny-webpage"
+description = "Denies the webpage command without any pre-configured scope."
+commands.deny = ["webpage"]

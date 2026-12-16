@@ -307,6 +307,18 @@
           "markdownDescription": "Denies the haptic command without any pre-configured scope."
         },
         {
+          "description": "Enables the ocr command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-ocr",
+          "markdownDescription": "Enables the ocr command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the ocr command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-ocr",
+          "markdownDescription": "Denies the ocr command without any pre-configured scope."
+        },
+        {
           "description": "Enables the share command without any pre-configured scope.",
           "type": "string",
           "const": "allow-share",
@@ -331,6 +343,18 @@
           "markdownDescription": "Denies the start command without any pre-configured scope."
         },
         {
+          "description": "Enables the transcribe command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-transcribe",
+          "markdownDescription": "Enables the transcribe command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the transcribe command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-transcribe",
+          "markdownDescription": "Denies the transcribe command without any pre-configured scope."
+        },
+        {
           "description": "Enables the update command without any pre-configured scope.",
           "type": "string",
           "const": "allow-update",
@@ -343,10 +367,22 @@
           "markdownDescription": "Denies the update command without any pre-configured scope."
         },
         {
-          "description": "The page may start the native frame and send it the note list.\n#### This default permission set includes:\n\n- `allow-start`\n- `allow-update`\n- `allow-share`\n- `allow-haptic`\n- `allow-listeners`",
+          "description": "Enables the webpage command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-webpage",
+          "markdownDescription": "Enables the webpage command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the webpage command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-webpage",
+          "markdownDescription": "Denies the webpage command without any pre-configured scope."
+        },
+        {
+          "description": "The page may start the native frame, send it the note list and use its readers (text in pictures, transcripts, web pages).\n#### This default permission set includes:\n\n- `allow-start`\n- `allow-update`\n- `allow-share`\n- `allow-haptic`\n- `allow-ocr`\n- `allow-transcribe`\n- `allow-webpage`\n- `allow-listeners`",
           "type": "string",
           "const": "default",
-          "markdownDescription": "The page may start the native frame and send it the note list.\n#### This default permission set includes:\n\n- `allow-start`\n- `allow-update`\n- `allow-share`\n- `allow-haptic`\n- `allow-listeners`"
+          "markdownDescription": "The page may start the native frame, send it the note list and use its readers (text in pictures, transcripts, web pages).\n#### This default permission set includes:\n\n- `allow-start`\n- `allow-update`\n- `allow-share`\n- `allow-haptic`\n- `allow-ocr`\n- `allow-transcribe`\n- `allow-webpage`\n- `allow-listeners`"
         },
         {
           "description": "Lets the page receive the native frame's tap events.",

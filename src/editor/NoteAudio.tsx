@@ -3,6 +3,7 @@ import { NodeViewWrapper, ReactNodeViewRenderer, type NodeViewProps } from "@tip
 import { useEffect, useState } from "react";
 import { Icon } from "../components/Icon";
 import { addImageData, loadImage, onImageLoaderChange } from "../lib/images";
+import { TRANSCRIBE_LANGS, canTranscribe, setTranscribeLang, transcribeAudio, transcribeLang } from "../lib/recognize";
 
 /**
  * An audio clip in a note (MP3, WAV, M4A, …), played inline. Like pictures, the note only holds an
@@ -22,6 +23,8 @@ export const NoteAudio = Node.create({
       id: { default: null },
       name: { default: "" },
       size: { default: 0 },
+      /** Spoken text (iPhone app, "Transcribe"); null = none yet. Synced with the note and searchable. */
+      transcript: { default: null },
     };
   },
 
@@ -88,8 +91,35 @@ export async function insertAudio(editor: Editor, files: File[], pos?: number) {
   else editor.chain().focus().insertContent(content).run();
 }
 
-function NoteAudioView({ node, editor, selected, deleteNode }: NodeViewProps) {
-  const { id, name, size } = node.attrs as { id: string | null; name: string; size: number };
+function NoteAudioView({ node, editor, selected, deleteNode, updateAttributes }: NodeViewProps) {
+  const { id, name, size, transcript } = node.attrs as { id: string | null; name: string; size: number; transcript: string | null };
+  const [showText, setShowText] = useState(false);
+  const [lang, setLang] = useState(transcribeLang);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
+  const transcribe = () => {
+    if (!src || busy) return;
+    setBusy(true);
+    setError(null);
+    setTranscribeLang(lang);
+    transcribeAudio(src, name, lang)
+      .then((text) => {
+        if (editor.isDestroyed) return;
+        updateAttributes({ transcript: text });
+        setShowText(true);
+        if (!text) setError("No speech found in this clip.");
+      })
+      .catch((e) => setError(String((e as Error)?.message ?? e)))
+      .finally(() => setBusy(false));
+  };
+  const copy = () => {
+    if (!transcript) return;
+    void navigator.clipboard.writeText(transcript).then(() => {
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1500);
+    });
+  };
   const [src, setSrc] = useState<string | null>(null);
   const [missing, setMissing] = useState(false);
   const [retry, setRetry] = useState(0);
@@ -122,6 +152,35 @@ function NoteAudioView({ node, editor, selected, deleteNode }: NodeViewProps) {
           {missing && <button onClick={() => setRetry((r) => r + 1)}>Try again</button>}
         </div>
       )}
+      {transcript ? (
+        <div className="na-text">
+          <button className="na-text-toggle" onClick={() => setShowText((v) => !v)} aria-expanded={showText}>
+            <span className={`na-chev${showText ? " is-open" : ""}`}>›</span> Transcript
+            {!showText && <span className="na-text-peek">{transcript}</span>}
+          </button>
+          {showText && (
+            <>
+              <div className="na-text-body">{transcript}</div>
+              <div className="na-text-actions">
+                <button onClick={copy}>{copied ? "Copied" : "Copy"}</button>
+                {canTranscribe && editor.isEditable && src && (
+                  <button onClick={transcribe} disabled={busy}>{busy ? "Transcribing…" : "Transcribe again"}</button>
+                )}
+              </div>
+            </>
+          )}
+        </div>
+      ) : canTranscribe && editor.isEditable && src ? (
+        <div className="na-transcribe">
+          <button onClick={transcribe} disabled={busy}>{busy ? "Transcribing…" : "Transcribe"}</button>
+          <select value={lang} onChange={(e) => setLang(e.target.value)} disabled={busy} aria-label="Language">
+            {TRANSCRIBE_LANGS.map((l) => (
+              <option key={l.id} value={l.id}>{l.label}</option>
+            ))}
+          </select>
+        </div>
+      ) : null}
+      {error && <div className="na-error">{error}</div>}
       {editor.isEditable && (
         <div className="node-actions">
           <button title="Remove audio" onClick={() => deleteNode()}>

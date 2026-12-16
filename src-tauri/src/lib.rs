@@ -1,6 +1,8 @@
 mod dropbox;
 mod files;
 mod links;
+#[cfg(desktop)]
+mod ocr;
 #[cfg(target_os = "ios")]
 mod ios;
 mod raindrop;
@@ -556,6 +558,7 @@ pub fn run() {
             spell::spell_add,
             spell::spell_ignore,
             fetch_page,
+            ocr::ocr_image,
             open_quick_note,
             finish_close,
             quit,

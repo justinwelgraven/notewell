@@ -1218,6 +1218,18 @@ html.vv-tracked .review { top: var(--app-top, 0px); bottom: auto; height: var(--
 .na-player { width: 100%; height: 36px; }
 .na-missing { display: flex; align-items: center; gap: 10px; color: var(--text-3); font-size: 13px; }
 .na-missing button { color: var(--green); font-weight: 600; }
+/* Transcript (iPhone app's "Transcribe"; shown on every device) */
+.na-text { margin-top: 8px; border-top: 1px solid var(--border); padding-top: 6px; }
+.na-text-toggle { display: flex; align-items: baseline; gap: 6px; width: 100%; text-align: left; color: var(--text-2); font-size: 13px; font-weight: 600; padding: 4px 0; min-width: 0; }
+.na-chev { display: inline-block; transition: transform 0.15s; color: var(--text-3); }
+.na-chev.is-open { transform: rotate(90deg); }
+.na-text-peek { font-weight: 400; color: var(--text-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; flex: 1; }
+.na-text-body { white-space: pre-wrap; user-select: text; -webkit-user-select: text; font-size: 14px; line-height: 1.5; color: var(--text); padding: 4px 0 2px; max-height: 320px; overflow-y: auto; }
+.na-text-actions, .na-transcribe { display: flex; align-items: center; gap: 12px; margin-top: 6px; font-size: 13px; }
+.na-text-actions button, .na-transcribe button { color: var(--green); font-weight: 600; }
+.na-text-actions button:disabled, .na-transcribe button:disabled { opacity: 0.6; }
+.na-transcribe select { font: inherit; color: var(--text-2); background: transparent; border: 1px solid var(--border); border-radius: 6px; padding: 2px 6px; }
+.na-error { margin-top: 6px; font-size: 12px; color: var(--text-3); }
 .na-wrap:hover .node-actions, .na-wrap.is-selected .node-actions { opacity: 1; pointer-events: auto; transition-delay: 0s; }
 .na-wrap .node-actions { top: 6px; right: 6px; }
 /* File attachments (editor/NoteFile.tsx) */
@@ -1510,3 +1522,9 @@ html.native-shell .app .ep-scroll { padding-top: calc(6px + env(safe-area-inset-
 }
 .ep-emoji:hover { background: var(--hover); }
 .emoji-empty { padding: 24px 0; text-align: center; font-size: 13px; color: var(--text-3); }
+
+/* Search hit inside a picture / PDF / recording (note list) */
+.nl-card-found { display: flex; gap: 6px; align-items: flex-start; margin-top: 3px; font-size: 13px; line-height: 1.4; color: var(--text-2); }
+.nl-card-found > svg { flex-shrink: 0; margin-top: 3px; color: var(--green); }
+.nl-card-found-text { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.nl-card-found-kind { color: var(--text-3); }

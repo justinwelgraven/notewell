@@ -909,6 +909,9 @@ final class Attacher: NSObject, PHPickerViewControllerDelegate, UIImagePickerCon
     if Attacher.cameraAllowed {
       items.append(UIAction(title: "Take Photo", image: UIImage(systemName: "camera")) { [weak self] _ in self?.camera() })
     }
+    if Attacher.canScan {
+      items.append(UIAction(title: "Scan Document", image: UIImage(systemName: "doc.viewfinder")) { [weak self] _ in self?.scan() })
+    }
     items.append(contentsOf: [
       UIAction(title: "Choose File", image: UIImage(systemName: "folder")) { [weak self] _ in self?.files([.item]) },
       UIAction(title: "Audio File", image: UIImage(systemName: "waveform")) { [weak self] _ in self?.files([.audio]) },
@@ -921,6 +924,7 @@ final class Attacher: NSObject, PHPickerViewControllerDelegate, UIImagePickerCon
     switch kind {
     case "photos": photos()
     case "camera": camera()
+    case "scan": scan()
     case "files": files([.item])
     case "audio": files([.audio])
     default: askLink()
@@ -951,7 +955,7 @@ final class Attacher: NSObject, PHPickerViewControllerDelegate, UIImagePickerCon
     present(picker)
   }
 
-  private static func jpeg(_ image: UIImage, name: String) -> [String: String]? {
+  static func jpeg(_ image: UIImage, name: String) -> [String: String]? {
     // At most 2560 px on the long side: plenty for a note, and keeps sync quick.
     let longest = max(image.size.width, image.size.height)
     var out = image

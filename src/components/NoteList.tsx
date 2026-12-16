@@ -1,5 +1,5 @@
 import { memo, useCallback, useEffect, useRef, useState } from "react";
-import { parseSearch, wordRanges } from "../lib/search";
+import { attachmentHit, parseSearch, wordRanges } from "../lib/search";
 import { IMAGE_THUMB_PREFIX, loadImage } from "../lib/images";
 import { PULL_TRIGGER, useEdgeSwipe, useLongPress, usePullToRefresh } from "../lib/gestures";
 import type { Note, NoteFilter, Notebook, SortMode } from "../types";
@@ -128,6 +128,8 @@ interface CardProps {
 /** One note in the list. Memoized: typing in a note only redraws that note's card. */
 const NoteCard = memo(function NoteCard({ note: n, selected, isTrash, date, notebook, query, press, onPick, now }: CardProps) {
   const snippet = snippetOf(n.text, query);
+  // Found in a picture, PDF or recording (not in the text itself): show where, with the words marked.
+  const found = query ? attachmentHit(n, parseSearch(query).words) : null;
   return (
     <article
       id={`note-${n.id}`}
@@ -146,7 +148,17 @@ const NoteCard = memo(function NoteCard({ note: n, selected, isTrash, date, note
           {n.starred && !isTrash && <Icon name="star" size={12} filled className="nl-star" />}
           <span className="nl-card-title-text"><Marked text={n.title.trim() || "Untitled"} query={query} /></span>
         </div>
-        <div className="nl-card-snippet">{snippet ? <Marked text={snippet} query={query} /> : <span className="nl-muted">No additional text</span>}</div>
+        {found ? (
+          <div className="nl-card-found">
+            <Icon name={found.kind === "picture" ? "image" : found.kind === "recording" ? "audio" : "paperclip"} size={12} />
+            <span className="nl-card-found-text">
+              <span className="nl-card-found-kind">In {found.kind === "picture" ? "a picture" : found.kind === "recording" ? "a recording" : found.name || `a ${found.kind}`}:</span>{" "}
+              <Marked text={found.snippet} query={query} />
+            </span>
+          </div>
+        ) : (
+          <div className="nl-card-snippet">{snippet ? <Marked text={snippet} query={query} /> : <span className="nl-muted">No additional text</span>}</div>
+        )}
         <div className="nl-card-meta">
           {n.remindAt != null && !isTrash && (
             <span className={`nl-remind${n.remindAt <= now ? " is-due" : ""}`} title={new Date(n.remindAt).toLocaleString()}>

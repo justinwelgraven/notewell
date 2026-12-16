@@ -85,3 +85,37 @@ export function matchesSearch(n: Note, p: ParsedSearch, notebooks: Notebook[]): 
   }
   return true;
 }
+
+/** Search words that are found in a note's attachments but not in its title / text: where they are, for the list. */
+export interface AttachmentHit {
+  /** "picture" · "PDF" · "file" · "recording" */
+  kind: string;
+  name: string;
+  /** A short piece of the attachment's text around the first word found. */
+  snippet: string;
+}
+
+export function attachmentHit(n: Note, words: string[]): AttachmentHit | null {
+  if (!words.length || !n.content) return null;
+  const own = fold(`${n.title}\n${n.text}`);
+  const missing = words.filter((w) => !own.includes(w));
+  if (!missing.length) return null;
+  let hit: AttachmentHit | null = null;
+  const walk = (c: { type?: string; attrs?: Record<string, unknown>; content?: unknown[] }) => {
+    if (hit) return;
+    const a = c.attrs ?? {};
+    const text = c.type === "noteAudio" ? a.transcript : c.type === "noteImage" || c.type === "noteFile" ? a.text : null;
+    if (typeof text === "string" && text) {
+      const flat = text.replace(/\s+/g, " ").trim();
+      const at = wordRanges(flat, missing)[0];
+      if (at) {
+        const kind = c.type === "noteAudio" ? "recording" : c.type === "noteImage" ? "picture" : /\.pdf$/i.test(String(a.name ?? "")) || a.mime === "application/pdf" ? "PDF" : "file";
+        const start = Math.max(0, at[0] - 30);
+        hit = { kind, name: String(a.name ?? ""), snippet: (start > 0 ? "…" : "") + flat.slice(start, at[0] + 120) };
+      }
+    }
+    (c.content as typeof c[] | undefined)?.forEach(walk);
+  };
+  walk(n.content as Parameters<typeof walk>[0]);
+  return hit;
+}

@@ -5,6 +5,7 @@ import { Icon } from "../components/Icon";
 import { addImageData, loadImage } from "../lib/images";
 import { isTauri, saveBlob } from "../lib/storage";
 import { isAudioFile, readAsDataUrl, sizeLabel } from "./NoteAudio";
+import { canRecognizeText, recognizeText } from "../lib/recognize";
 
 /**
  * A file attached to a note (PDF, Word, spreadsheet, zip, …). Stored and synced exactly like pictures
@@ -62,6 +63,9 @@ export function attachmentFiles(list: FileList | DataTransferItemList | null | u
   return out;
 }
 
+/** Scanned PDFs: pages read with text recognition (it takes a second or two per page). */
+const SCAN_PAGES = 20;
+
 /** Text of a PDF (pdf.js, loaded only when a PDF is added). Empty when it has none (scans) or can't be read. */
 async function pdfText(data: ArrayBuffer): Promise<string> {
   try {
@@ -74,6 +78,25 @@ async function pdfText(data: ArrayBuffer): Promise<string> {
       const page = await doc.getPage(i);
       const content = await page.getTextContent();
       text += content.items.map((it) => ("str" in it ? it.str : "")).join(" ").replace(/\s+/g, " ").trim() + "\n";
+    }
+    // A scan (pages that are only pictures): read the text in the first pages, where the device can.
+    if (!text.trim() && canRecognizeText) {
+      window.dispatchEvent(new CustomEvent("notewell:toast", { detail: "Reading the text in the scanned PDF…" }));
+      for (let i = 1; i <= Math.min(doc.numPages, SCAN_PAGES) && text.length < MAX_TEXT; i++) {
+        const page = await doc.getPage(i);
+        const base = page.getViewport({ scale: 1 });
+        const scale = Math.min(2.5, 2200 / Math.max(base.width, base.height));
+        const viewport = page.getViewport({ scale });
+        const canvas = document.createElement("canvas");
+        canvas.width = Math.round(viewport.width);
+        canvas.height = Math.round(viewport.height);
+        const ctx = canvas.getContext("2d");
+        if (!ctx) break;
+        ctx.fillStyle = "#fff";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        await page.render({ canvas, canvasContext: ctx, viewport }).promise;
+        text += (await recognizeText(canvas.toDataURL("image/jpeg", 0.9)).catch(() => "")) + "\n";
+      }
     }
     void doc.destroy();
     return text.slice(0, MAX_TEXT).trim();
@@ -105,7 +128,7 @@ export async function insertFiles(editor: Editor, files: File[], pos?: number) {
   else editor.chain().focus().insertContent(content).run();
 }
 
-/** Text inside a note's attachments (PDF text), for search. Cached per note body. */
+/** Text inside a note's attachments (PDF text, pictures, recordings), for search. Cached per note body. */
 const textCache = new WeakMap<object, string>();
 export function attachmentText(content: JSONContent | null | undefined): string {
   if (!content) return "";
@@ -113,7 +136,9 @@ export function attachmentText(content: JSONContent | null | undefined): string 
   if (t === undefined) {
     const parts: string[] = [];
     const walk = (n: JSONContent) => {
-      if (n.type === "noteFile" && n.attrs?.text) parts.push(n.attrs.text);
+      // PDF text, text read from pictures, audio transcripts.
+      if ((n.type === "noteFile" || n.type === "noteImage") && n.attrs?.text) parts.push(n.attrs.text);
+      if (n.type === "noteAudio" && n.attrs?.transcript) parts.push(n.attrs.transcript);
       n.content?.forEach(walk);
     };
     walk(content);

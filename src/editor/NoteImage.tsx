@@ -3,6 +3,9 @@ import { NodeViewWrapper, ReactNodeViewRenderer, type NodeViewProps } from "@tip
 import { useEffect, useState } from "react";
 import { Icon } from "../components/Icon";
 import { addImage, loadImage, onImageLoaderChange } from "../lib/images";
+import { canRecognizeText, recognizeText } from "../lib/recognize";
+import { quietly } from "./quiet";
+import { nodeAtSafe } from "./safeNode";
 
 /** A picture in a note. Only the id is stored in the note; see lib/images.ts. */
 export const NoteImage = Node.create({
@@ -19,6 +22,11 @@ export const NoteImage = Node.create({
       id: { default: null },
       /** "full" (fits the note width) or "small" (half width). */
       size: { default: "full" },
+      /**
+       * Text read from the picture (lib/recognize.ts), for search and "Copy text". null = not read yet (read when the
+       * picture is shown on a device that can); "" = read, no text. Kept in the note, so it syncs to every device.
+       */
+      text: { default: null },
     };
   },
 
@@ -35,12 +43,13 @@ export const NoteImage = Node.create({
   },
 });
 
-/** Stores the pictures and inserts them at the cursor (or at `pos`). */
-export async function insertImages(editor: Editor, files: File[], pos?: number) {
+/** Stores the pictures and inserts them at the cursor (or at `pos`). `texts[i]` = text already read (iPhone scans). */
+export async function insertImages(editor: Editor, files: File[], pos?: number, texts?: (string | null | undefined)[]) {
   const nodes = [];
-  for (const f of files) {
+  for (const [i, f] of files.entries()) {
     try {
-      nodes.push({ type: "noteImage", attrs: { id: await addImage(f) } });
+      const text = texts?.[i];
+      nodes.push({ type: "noteImage", attrs: { id: await addImage(f), ...(typeof text === "string" ? { text } : {}) } });
     } catch (e) {
       console.warn("Couldn't add picture", e);
     }
@@ -50,6 +59,9 @@ export async function insertImages(editor: Editor, files: File[], pos?: number) 
   if (typeof pos === "number") editor.chain().focus().insertContentAt(pos, content).run();
   else editor.chain().focus().insertContent(content).run();
 }
+
+/** Pictures being read right now (by id), so two views of the same picture don't both read it. */
+const reading = new Set<string>();
 
 function NoteImageView({ node, editor, selected, deleteNode, updateAttributes, getPos }: NodeViewProps) {
   const id = node.attrs.id as string | null;
@@ -69,6 +81,31 @@ function NoteImageView({ node, editor, selected, deleteNode, updateAttributes, g
       live = false;
     };
   }, [id, retry]);
+
+  // Read the text in the picture once (on a device that can), then keep it in the note.
+  const text = node.attrs.text as string | null;
+  useEffect(() => {
+    if (!src || text !== null || !id || !canRecognizeText || !editor.isEditable || reading.has(id)) return;
+    reading.add(id);
+    recognizeText(src)
+      .then((found) => {
+        if (editor.isDestroyed) return;
+        const pos = getPos();
+        const cur = nodeAtSafe(editor.state.doc, typeof pos === "number" ? pos : -1);
+        if (!cur || cur.type.name !== "noteImage" || cur.attrs.id !== id || cur.attrs.text !== null) return;
+        editor.view.dispatch(quietly(editor.state.tr.setNodeAttribute(pos as number, "text", found)));
+      })
+      .catch((e) => console.warn("Couldn't read text in picture", e))
+      .finally(() => reading.delete(id));
+  }, [src, text, id]);
+  const [copied, setCopied] = useState(false);
+  const copyText = () => {
+    if (!text) return;
+    void navigator.clipboard.writeText(text).then(() => {
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1500);
+    });
+  };
 
   const small = node.attrs.size === "small";
   return (
@@ -100,6 +137,11 @@ function NoteImageView({ node, editor, selected, deleteNode, updateAttributes, g
       )}
       {editor.isEditable && (
         <div className="node-actions" contentEditable={false}>
+          {text ? (
+            <button title={copied ? "Copied" : "Copy the text in this picture"} onClick={copyText}>
+              <Icon name={copied ? "check" : "copy"} size={14} />
+            </button>
+          ) : null}
           <button title={small ? "Full width" : "Smaller"} onClick={() => updateAttributes({ size: small ? "full" : "small" })}>
             <Icon name={small ? "expand" : "collapse"} size={14} />
           </button>

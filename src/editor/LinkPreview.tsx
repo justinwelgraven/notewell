@@ -16,6 +16,7 @@ import { replaceWithLink } from "./SmartPaste";
 import { notesWithBookmark } from "../lib/raindrop";
 import { currentNoteForLinks } from "./NoteLink";
 import { nodeAtSafe } from "./safeNode";
+import { quietly } from "./quiet";
 
 /** A website "bookmark card": title, description, image and site name of a pasted link. */
 export const LinkPreview = Node.create({
@@ -109,10 +110,8 @@ function LinkPreviewView({
       if (typeof pos !== "number") return;
       const current = nodeAtSafe(editor.state.doc, pos);
       if (!current || current.type.name !== "linkPreview") return;
-      // Metadata arriving later shouldn't become its own undo step.
-      const tr = editor.state.tr
-        .setNodeMarkup(pos, undefined, { ...current.attrs, ...attrs })
-        .setMeta("addToHistory", false);
+      // Metadata arriving later isn't an edit: no undo step, and the note keeps its place in the list.
+      const tr = quietly(editor.state.tr.setNodeMarkup(pos, undefined, { ...current.attrs, ...attrs }));
       editor.view.dispatch(tr);
     };
     fetchLinkMeta(url)

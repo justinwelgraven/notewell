@@ -87,10 +87,25 @@ Type `:` and a word in a note (`:thu` → 👍, `:party` → 🥳) and pick with
 toolbar for the full picker with search and your recently used emoji. Smileys followed by a space turn into emoji:
 `:)` 🙂 `:D` 😀 `;)` 😉 `:(` 🙁 `:P` 😛 `<3` ❤️ `(Y)` 👍 `(N)` 👎 … (Backspace right after keeps the smiley as typed).
 
+## Text in pictures, scans and recordings
+
+- **Pictures:** the desktop apps and the iPhone app read the text in every picture in a note (Apple's text
+  recognition on Mac / iPhone, Windows' own OCR on Windows — on the device, nothing is sent anywhere). The text is kept
+  with the note, so search finds it on every device, also the web app. Hover a picture → copy button = copy its text.
+  Older pictures are read the first time their note is opened on a computer or the iPhone.
+- **Scanned PDFs:** PDFs without text get their first 20 pages read the same way when added.
+- **Scan Document (iPhone):** attach → Scan Document: the document camera finds the page edges; each page becomes a
+  picture with its text already read.
+- **Audio clips (iPhone):** tap **Transcribe** under a clip (English or Nederlands). The transcript is shown under the
+  player on every device, is searchable and can be copied.
+- **Search** shows where a word was found when it's only in a picture, PDF or recording ("In a picture: …").
+
 ## Save web pages to "Unread"
 
 Any page becomes a note in the notebook **Unread** (made the first time): the page's title and a link card.
-Saving a page you saved before opens that note instead.
+Saving a page you saved before opens that note instead. In the desktop and iPhone apps the note also gets a
+**Readable copy** of the article (a closed toggle under the card: text, headings and links, no menus or ads), so it's
+searchable and stays readable if the page goes away.
 
 - **iPhone (Notewell app):** tap Share in Safari, Edge or any app → **Notewell**. (First time: scroll the app row to
   the end → More → turn on Notewell.)

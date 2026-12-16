@@ -1,6 +1,6 @@
 ## Default Permission
 
-The page may start the native frame and send it the note list.
+The page may start the native frame, send it the note list and use its readers (text in pictures, transcripts, web pages).
 
 #### This default permission set includes the following:
 
@@ -8,6 +8,9 @@ The page may start the native frame and send it the note list.
 - `allow-update`
 - `allow-share`
 - `allow-haptic`
+- `allow-ocr`
+- `allow-transcribe`
+- `allow-webpage`
 - `allow-listeners`
 
 ## Permission Table
@@ -41,6 +44,32 @@ Enables the haptic command without any pre-configured scope.
 <td>
 
 Denies the haptic command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`notewell-native:allow-ocr`
+
+</td>
+<td>
+
+Enables the ocr command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`notewell-native:deny-ocr`
+
+</td>
+<td>
+
+Denies the ocr command without any pre-configured scope.
 
 </td>
 </tr>
@@ -100,6 +129,32 @@ Denies the start command without any pre-configured scope.
 <tr>
 <td>
 
+`notewell-native:allow-transcribe`
+
+</td>
+<td>
+
+Enables the transcribe command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`notewell-native:deny-transcribe`
+
+</td>
+<td>
+
+Denies the transcribe command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
 `notewell-native:allow-update`
 
 </td>
@@ -119,6 +174,32 @@ Enables the update command without any pre-configured scope.
 <td>
 
 Denies the update command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`notewell-native:allow-webpage`
+
+</td>
+<td>
+
+Enables the webpage command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`notewell-native:deny-webpage`
+
+</td>
+<td>
+
+Denies the webpage command without any pre-configured scope.
 
 </td>
 </tr>

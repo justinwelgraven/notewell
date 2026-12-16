@@ -48,9 +48,11 @@ const FindReferences = lazy(() => import("./components/FindReferences"));
 import { linkedNoteIds, setCurrentNoteForLinks, setNoteLinkSource } from "./editor/NoteLink";
 import { setRaindropNotesSource, useRaindropConnected } from "./lib/raindrop";
 import { getPrefs, setPrefs, usePrefs } from "./lib/prefs";
-import { isEmptySearch, matchesSearch, parseSearch } from "./lib/search";
+import { attachmentHit, isEmptySearch, matchesSearch, parseSearch } from "./lib/search";
 import { fillContent, fillPlaceholders, TEMPLATES, templatesNotebook, templatesOf } from "./lib/templates";
-import { findSavedPage, savedPageNote, UNREAD, unreadNotebook } from "./lib/unread";
+import { findSavedPage, samePage, savedPageNote, UNREAD, unreadNotebook } from "./lib/unread";
+import { canFetchPages } from "./lib/recognize";
+import type { JSONContent } from "@tiptap/core";
 import { fetchLinkThumb, findReviewNote, REVIEWED, reviewContent, reviewedAsLinks, reviewedNotebook, reviewNoteTags, withCardImage } from "./lib/reviewedNotes";
 import { parseEmbed } from "./lib/embeds";
 import { isSchemeTag } from "./lib/reviewTags";
@@ -637,6 +639,28 @@ export default function App() {
     setSelectedId(note.id);
     setMobilePane("editor");
     setToast({ text: existing ? "Already saved — opened it" : `Saved to ${UNREAD}` });
+    if (!existing && canFetchPages && !parseEmbed(url)) void addReadableCopy(note.id, url);
+  };
+
+  /** Puts a readable copy of the page (closed toggle) under the card of a saved page. Quiet: no reordering. */
+  const addReadableCopy = async (noteId: string, url: string) => {
+    const copy = await import("./lib/readable").then((m) => m.readableCopy(url)).catch((e) => {
+      console.warn("No readable copy", e);
+      return null;
+    });
+    if (!copy) return;
+    window.dispatchEvent(new Event("notewell:flush-editor"));
+    setData((d) => {
+      const n = d?.notes.find((x) => x.id === noteId);
+      if (!d || !n || n.trashedAt) return d;
+      const blocks = [...((n.content as JSONContent | null)?.content ?? [])];
+      if (blocks.some((b) => b.type === "details")) return d;
+      const card = blocks.findIndex((b) => b.type === "linkPreview" && samePage(String(b.attrs?.url ?? ""), url));
+      blocks.splice(card + 1, 0, copy.block);
+      const content = { type: "doc", content: blocks };
+      return { ...d, notes: d.notes.map((x) => (x.id === noteId ? { ...x, content, text: `${x.text}\n${copy.text}`.trim(), updatedAt: x.updatedAt + 1 } : x)) };
+    });
+    bumpRev([noteId]);
   };
 
   /** A copy of a note in the "Templates" notebook (created when missing). */
@@ -1081,13 +1105,19 @@ export default function App() {
   }, [nativeShell]);
   const nativeRows = useMemo((): NativeRow[] => {
     if (!nativeShell || !data) return [];
+    const words = search.trim() ? parseSearch(search).words : [];
+    const foundSnippet = (n: Note) => {
+      const hit = words.length ? attachmentHit(n, words) : null;
+      return hit && `${hit.kind === "picture" ? "In a picture" : hit.kind === "recording" ? "In a recording" : `In ${hit.name || `a ${hit.kind}`}`}: ${hit.snippet}`;
+    };
     const nbName = (id: string) => data.notebooks.find((n) => n.id === id)?.name ?? "";
     const dateOf = (n: Note) => (sort === "created" ? n.createdAt : n.updatedAt);
     return visibleNotes.slice(0, 600).map((n) => ({
       id: n.id,
       title: n.title.trim() || "Untitled",
-      // Longer than the list's two lines: the long-press preview shows more of the note.
-      snippet: n.text.replace(/\s+/g, " ").trim().slice(0, 420),
+      // Longer than the list's two lines: the long-press preview shows more of the note. While searching, words
+      // found only in a picture / PDF / recording show that text instead.
+      snippet: foundSnippet(n) ?? n.text.replace(/\s+/g, " ").trim().slice(0, 420),
       meta: [relativeDate(dateOf(n)), view.kind !== "notebook" ? nbName(n.notebookId) : ""].filter(Boolean).join(" · "),
       pinned: !!n.pinned && view.kind !== "trash",
       starred: !!n.starred,
@@ -1095,7 +1125,7 @@ export default function App() {
       group: groupLabel(n, dateOf(n), now, sort, view.kind === "trash"),
     }));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [nativeShell, data, visibleNotes, sort, view, now, thumbTick]);
+  }, [nativeShell, data, visibleNotes, sort, view, now, thumbTick, search]);
   const nativePlaces = useMemo((): NativePlace[] => {
     if (!nativeShell || !data) return [];
     const live = data.notes.filter((n) => n.trashedAt === null);

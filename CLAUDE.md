@@ -42,7 +42,7 @@ User-facing docs, setup and build steps: **README.md**.
 - Sync downloads/uploads 6 at a time (`pool` in engine.ts). Version history = Dropbox `files/list_revisions` + download `rev:<rev>`.
 - Web link previews: Microlink API (desktop fetches pages natively). No preview (limit / blocked / offline) → simple card from
   the URL (`basicMeta`, status "basic"), retried for a full preview once per session.
-- Tests: `npm test` (Vitest) — `lib/dates.test.ts`, `lib/search.test.ts`, `lib/findRefs.test.ts`, `lib/organize.test.ts`, `lib/reviewScan.test.ts`, `lib/reviewTags.test.ts`, `lib/reviewedNotes.test.ts`, `lib/unread.test.ts`, `lib/emoji.test.ts`, `sync/merge.test.ts`.
+- Tests: `npm test` (Vitest) — `lib/dates.test.ts`, `lib/search.test.ts`, `lib/findRefs.test.ts`, `lib/organize.test.ts`, `lib/reviewScan.test.ts`, `lib/reviewTags.test.ts`, `lib/reviewedNotes.test.ts`, `lib/unread.test.ts`, `lib/emoji.test.ts`, `lib/recognize.test.ts`, `sync/merge.test.ts`.
   Both GitHub workflows run them before releasing/publishing.
 - Tags/stacks: `src/lib/organize.ts`. Renaming/deleting a tag also rewrites `#tag` in note text (else Hashtags re-adds it).
   Notebook `stack` is synced through notebooks.json (the notebooks merge signature includes it).
@@ -262,6 +262,23 @@ User-facing docs, setup and build steps: **README.md**.
   `tauri-plugin-deep-link` (scheme in tauri.conf.json plugins.deep-link; Windows `register("notewell")` at start,
   link arrives as an argument → single-instance callback / std::env::args; Mac `RunEvent::Opened`). Links wait in
   `links::PendingUrls` (src-tauri/src/links.rs, shared with iOS) until the page calls `pending_urls`.
+- **Text recognition** (2026-12-16, ideas from Harbor Notes; `src/lib/recognize.ts`): on the device only.
+  Pictures: `noteImage` attr `text` (null = not read yet, "" = no text) filled by NoteImageView when the picture is shown on a
+  device that can (desktop: Rust `ocr::ocr_image` — Windows.Media.Ocr / Apple Vision via objc2-vision; iPhone: Swift
+  `ocr`), saved as a QUIET change. Scanned PDFs (no text layer): first 20 pages rendered with pdf.js + OCR on insert.
+  iPhone Scan Document (VisionKit, `Recognition.swift`): pages → pictures with `text` already set (PickedFile.text).
+  Audio: `noteAudio` attr `transcript`, "Transcribe" button (iPhone only: Swift `transcribe`, SFSpeechRecognizer on device,
+  en-US / nl-NL, NSSpeechRecognitionUsageDescription in Info.ios.plist). `attachmentText` (search) includes both;
+  `attachmentHit` (lib/search.ts) → note list / native rows show "In a picture: …" when words are only in an attachment.
+  QUIET changes (`editor/quiet.ts`, meta `notewell:quiet`, also LinkPreview metadata): EditorPane saves them with
+  updatedAt + 1 ms so the note doesn't jump to the top of the list, and they aren't undo steps.
+  Readable copy (`lib/readable.ts`, @mozilla/readability, lazy): Save to Notewell → page fetched natively (desktop
+  `fetch_page`, iPhone Swift `webpage`; web app can't, CORS) → closed toggle "Readable copy · N min read" under the card,
+  text only, "#word" defused with a word joiner (else Hashtags would tag the note). Swift commands must also be in
+  native-ios build.rs COMMANDS + permissions/default.toml (allow-ocr, allow-transcribe, allow-webpage).
+  The Windows/Mac OCR Rust code and the Swift code could not be compiled in the cloud container (no Apple/Windows targets):
+  first real check is the CI build.
+
 ## Releasing
 - Git repo lives on the Windows PC only (`.git` is Dropbox-ignored). Commit + `git push` to `main` = release:
   GitHub Actions builds/signs Mac + Windows as `v0.1.<run>` (auto-update via `tauri-plugin-updater`, `latest.json` on GitHub releases),

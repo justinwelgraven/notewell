@@ -32,6 +32,7 @@ import WordCount from "../editor/WordCount";
 import { copyNoteText, emailNote, noteText as noteTextForShare, saveNotePage, shareNoteText, shareSheetAvailable } from "../lib/share";
 import { hapticNative, pushNative, shareNative } from "../lib/nativeShell";
 import { isTauri } from "../lib/storage";
+import { QUIET } from "../editor/quiet";
 
 const toast = (text: string) => window.dispatchEvent(new CustomEvent("notewell:toast", { detail: text }));
 import { Icon } from "./Icon";
@@ -132,9 +133,11 @@ export default function EditorPane(p: Props) {
     },
     // Typing: the note's data (body, list text, thumbnail, #tags) is worked out at most every 250 ms
     // instead of on every keystroke — that keeps typing smooth on iPhone with long notes.
-    onUpdate: ({ editor }) => {
+    onUpdate: ({ editor, transaction }) => {
       // Keep the latest document (immutable, so this is free); it's still readable after the editor closes.
-      dirty.current = { doc: editor.state.doc, selection: editor.state.selection };
+      // Only quiet changes since the last save (text read from a picture, …) don't move the note to the top.
+      const quiet = !!transaction.getMeta(QUIET) && (dirty.current?.quiet ?? true);
+      dirty.current = { doc: editor.state.doc, selection: editor.state.selection, quiet };
       window.clearTimeout(flushTimer.current);
       flushTimer.current = window.setTimeout(flush, 250);
     },
@@ -192,7 +195,9 @@ export default function EditorPane(p: Props) {
     };
   }, [editor]);
 
-  const dirty = useRef<{ doc: PMNode; selection: { empty: boolean; from: number } } | null>(null);
+  const dirty = useRef<{ doc: PMNode; selection: { empty: boolean; from: number }; quiet: boolean } | null>(null);
+  const updatedAtRef = useRef(note.updatedAt);
+  updatedAtRef.current = note.updatedAt;
   const flushTimer = useRef<number | undefined>(undefined);
   function flush() {
     window.clearTimeout(flushTimer.current);
@@ -207,6 +212,7 @@ export default function EditorPane(p: Props) {
       text: getText(doc, { blockSeparator: "\n", textSerializers: getTextSerializersFromSchema(doc.type.schema) }),
       thumb: findThumb(json),
       ...(tags ? { tags } : {}),
+      ...(pending.quiet ? { updatedAt: updatedAtRef.current + 1 } : {}),
     });
   }
   // Never lose the last keystrokes: save when switching notes, hiding the app or closing.
@@ -948,6 +954,8 @@ interface PickedFile {
   mime: string;
   /** base64 */
   data: string;
+  /** Text already read from it (scanned pages). */
+  text?: string;
 }
 
 /** Adds picked files like dropped ones: pictures, audio clips, other files as attachments. */
@@ -956,10 +964,11 @@ async function insertPicked(editor: Editor, picked: PickedFile[]) {
     const bytes = Uint8Array.from(atob(f.data), (c) => c.charCodeAt(0));
     return new File([bytes], f.name, { type: f.mime });
   });
+  const texts = new Map(files.map((f, i) => [f, picked[i].text]));
   const pictures = files.filter((f) => f.type.startsWith("image/"));
   const audio = files.filter((f) => f.type.startsWith("audio/"));
   const other = files.filter((f) => !f.type.startsWith("image/") && !f.type.startsWith("audio/"));
-  if (pictures.length) await insertImages(editor, pictures);
+  if (pictures.length) await insertImages(editor, pictures, undefined, pictures.map((f) => texts.get(f)));
   if (audio.length) await insertAudio(editor, audio);
   if (other.length) await insertFiles(editor, other);
 }
