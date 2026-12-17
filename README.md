@@ -131,7 +131,8 @@ Press **Ctrl+/** (⌘/ on Mac) in the app for the full list. Highlights:
 | Delete / Backspace in note list | ⌫ | Move note to Trash (with Undo) |
 | Esc in editor | Esc | Back to the note list |
 | Ctrl+Shift+B / O / C | ⇧⌘B / O / C | Bulleted / numbered list / checklist |
-| Ctrl+Enter | ⌘↩ | Tick checklist item (in quick note: save and close) |
+| Ctrl+Enter | ⌘↩ | Tick checklist item |
+| Ctrl+S / Esc | ⌘S / Esc | Quick note: save and close |
 | Ctrl+T | ⌘T | Strikethrough |
 | Ctrl+Shift+H | ⇧⌘H | Highlight |
 | Ctrl+K | ⌘K | Add / edit link |

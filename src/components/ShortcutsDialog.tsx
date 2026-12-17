@@ -8,6 +8,7 @@ const SECTIONS: { title: string; rows: [string, string][] }[] = [
     rows: [
       ["Ctrl+N", "New note"],
       ["QUICK", "Quick note window (from any app)"],
+      ["Ctrl+S", "Quick note: save and close (or Esc)"],
       ["Ctrl+Shift+N", "New notebook"],
       ["Ctrl+F", "Search notes"],
       ["Ctrl+O", "Go to a note by title"],

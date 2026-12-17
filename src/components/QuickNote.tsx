@@ -106,16 +106,30 @@ export default function QuickNote() {
     };
   }, []);
 
+  // Save and close: Ctrl/⌘+S (caught before the editor; Ctrl+Enter is the editor's own key — it ticks checklist
+  // items and adds a line break, so it never reached this window on Windows). Esc also saves and closes.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.defaultPrevented) return; // e.g. Ctrl+Enter ticked a checklist item
-      if (((e.ctrlKey || e.metaKey) && e.key === "Enter") || (e.key === "Escape" && !document.querySelector(".dropdown-panel"))) {
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "s") {
         e.preventDefault();
+        e.stopPropagation();
         closeWindow();
       }
     };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    // Esc: unless a list is open (suggestions "[[", ":", "/", "@" = .nl-pop, menus = .dropdown-panel), which it closes
+    // first. Caught before the editor too: its keymap takes Esc.
+    const onEsc = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || document.querySelector(".nl-pop, .dropdown-panel")) return;
+      e.preventDefault();
+      e.stopPropagation();
+      closeWindow();
+    };
+    window.addEventListener("keydown", onKey, true);
+    window.addEventListener("keydown", onEsc, true);
+    return () => {
+      window.removeEventListener("keydown", onKey, true);
+      window.removeEventListener("keydown", onEsc, true);
+    };
   }, []);
 
   useLayoutEffect(() => {
@@ -189,7 +203,7 @@ export default function QuickNote() {
         <button className="btn btn-secondary btn-sm" onClick={openInApp} title="Open this note in the main window">
           Open in Notewell
         </button>
-        <button className="btn btn-primary btn-sm" onClick={closeWindow} title={`Save and close (${kbd("Ctrl+Enter")})`}>
+        <button className="btn btn-primary btn-sm" onClick={closeWindow} title={`Save and close (${kbd("Ctrl+S")})`}>
           Done
         </button>
       </footer>

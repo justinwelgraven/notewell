@@ -285,6 +285,8 @@ User-facing docs, setup and build steps: **README.md**.
 - Tags bar under a note (2026-12-17, Justin: "not always the same size"): a desktop window narrower than 1100 got the
   tablet layout and with it the phone tags bar (hidden, small chips, 28px × targets). The phone styles are now inside
   `@media (pointer: coarse)` and `is-collapsed` needs a coarse pointer too, so mouse devices always get the 44px desktop bar.
+- Quick note keys (2026-12-17): save and close = Ctrl/⌘+S or Esc, both caught in the CAPTURE phase (the editor eats
+  Ctrl+Enter — tick / line break — and Esc). Esc is left alone while a suggestion list (.nl-pop) or menu (.dropdown-panel) is open.
 - Dragging files in (2026-12-17): Tauri's own drop handler swallowed OS file drops, so the main window has
   `"dragDropEnabled": false` (tauri.conf.json) and the quick note `.disable_drag_drop_handler()` → plain HTML drag and drop:
   on the text = SmartPaste.handleDrop (at that place), elsewhere on the note = EditorPane `onPaneDrop` (at the end, dashed
