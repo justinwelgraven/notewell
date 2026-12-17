@@ -21,7 +21,13 @@ import "./lib/prefs"; // applies light/dark theme
 import { installTooltips } from "./lib/tooltips";
 import "./styles.css";
 
-installTooltips(); // desktop: quick tooltips with shortcuts (the Mac app shows none of its own)
+installTooltips();
+// A file dropped outside a note must not open in the app window (it would replace the app).
+for (const type of ["dragover", "drop"] as const) {
+  window.addEventListener(type, (e) => {
+    if (e.dataTransfer?.types.includes("Files") && !e.defaultPrevented) e.preventDefault();
+  });
+} // desktop: quick tooltips with shortcuts (the Mac app shows none of its own)
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

@@ -84,9 +84,15 @@ function NoteImageView({ node, editor, selected, deleteNode, updateAttributes, g
 
   // Read the text in the picture once (on a device that can), then keep it in the note.
   const text = node.attrs.text as string | null;
+  const [reading_, setReading] = useState(false);
+  const [ocrError, setOcrError] = useState<string | null>(null);
+  const [ocrTry, setOcrTry] = useState(0);
+  const [showText, setShowText] = useState(false);
   useEffect(() => {
     if (!src || text !== null || !id || !canRecognizeText || !editor.isEditable || reading.has(id)) return;
     reading.add(id);
+    setReading(true);
+    setOcrError(null);
     recognizeText(src)
       .then((found) => {
         if (editor.isDestroyed) return;
@@ -95,9 +101,24 @@ function NoteImageView({ node, editor, selected, deleteNode, updateAttributes, g
         if (!cur || cur.type.name !== "noteImage" || cur.attrs.id !== id || cur.attrs.text !== null) return;
         editor.view.dispatch(quietly(editor.state.tr.setNodeAttribute(pos as number, "text", found)));
       })
-      .catch((e) => console.warn("Couldn't read text in picture", e))
-      .finally(() => reading.delete(id));
-  }, [src, text, id]);
+      .catch((e) => {
+        console.warn("Couldn't read text in picture", e);
+        setOcrError(String((e as Error)?.message ?? e) || "Unknown error");
+      })
+      .finally(() => {
+        reading.delete(id);
+        setReading(false);
+      });
+  }, [src, text, id, ocrTry]);
+  /** Read the picture again (after an error, or when nothing was found). */
+  const readAgain = () => {
+    setOcrError(null);
+    if (text === null) setOcrTry((n) => n + 1);
+    else {
+      const pos = getPos();
+      if (typeof pos === "number") editor.view.dispatch(quietly(editor.state.tr.setNodeAttribute(pos, "text", null)));
+    }
+  };
   const [copied, setCopied] = useState(false);
   const copyText = () => {
     if (!text) return;
@@ -106,6 +127,7 @@ function NoteImageView({ node, editor, selected, deleteNode, updateAttributes, g
       window.setTimeout(() => setCopied(false), 1500);
     });
   };
+  const canShowText = !!text || (canRecognizeText && editor.isEditable && (reading_ || ocrError !== null || text === ""));
 
   const small = node.attrs.size === "small";
   return (
@@ -137,9 +159,13 @@ function NoteImageView({ node, editor, selected, deleteNode, updateAttributes, g
       )}
       {editor.isEditable && (
         <div className="node-actions" contentEditable={false}>
-          {text ? (
-            <button title={copied ? "Copied" : "Copy the text in this picture"} onClick={copyText}>
-              <Icon name={copied ? "check" : "copy"} size={14} />
+          {canShowText ? (
+            <button
+              className={`ni-text-btn${showText ? " is-on" : ""}${ocrError ? " is-error" : ""}`}
+              title={text ? "Text in this picture" : reading_ ? "Reading the text…" : ocrError ? "Couldn't read the text" : "No text found"}
+              onClick={() => setShowText((v) => !v)}
+            >
+              {reading_ ? "Reading…" : ocrError ? "Text !" : "Text"}
             </button>
           ) : null}
           <button title={small ? "Full width" : "Smaller"} onClick={() => updateAttributes({ size: small ? "full" : "small" })}>
@@ -148,6 +174,22 @@ function NoteImageView({ node, editor, selected, deleteNode, updateAttributes, g
           <button title="Remove picture" onClick={() => deleteNode()}>
             <Icon name="x" size={14} />
           </button>
+        </div>
+      )}
+      {showText && canShowText && (
+        <div className="ni-text" contentEditable={false}>
+          {text ? (
+            <div className="ni-text-body">{text}</div>
+          ) : (
+            <div className="ni-text-note">
+              {reading_ ? "Reading the text in this picture…" : ocrError ? `Couldn't read the text: ${ocrError}` : "No text found in this picture."}
+            </div>
+          )}
+          <div className="ni-text-actions">
+            {text && <button onClick={copyText}>{copied ? "Copied" : "Copy text"}</button>}
+            {canRecognizeText && editor.isEditable && !reading_ && <button onClick={readAgain}>Read again</button>}
+            <button onClick={() => setShowText(false)}>Close</button>
+          </div>
         </div>
       )}
     </NodeViewWrapper>

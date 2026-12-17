@@ -53,7 +53,20 @@ fn recognize(bytes: &[u8]) -> Result<String, String> {
                 ColorManagementMode::DoNotColorManage,
             )?
             .join()?;
-        let engine = OcrEngine::TryCreateFromUserProfileLanguages()?;
+        // The Windows display languages first; if none of them has OCR installed, any language that has it.
+        let engine = match OcrEngine::TryCreateFromUserProfileLanguages() {
+            Ok(engine) => engine,
+            Err(_) => {
+                let langs = OcrEngine::AvailableRecognizerLanguages()?;
+                if langs.Size()? == 0 {
+                    return Err(windows::core::Error::new(
+                        windows::core::HRESULT(0x80004005u32 as i32),
+                        "Windows has no text recognition (OCR) language installed. Settings › Time & language › Language: add Optical character recognition to a language.",
+                    ));
+                }
+                OcrEngine::TryCreateFromLanguage(&langs.GetAt(0)?)?
+            }
+        };
         let result = engine.RecognizeAsync(&bitmap)?.join()?;
         let lines = result.Lines()?;
         let mut out = Vec::new();

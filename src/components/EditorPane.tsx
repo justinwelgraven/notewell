@@ -524,8 +524,41 @@ export default function EditorPane(p: Props) {
     </Dropdown>
   );
 
+  // Files dragged in from the computer: dropped on the text they land where they're dropped (SmartPaste.handleDrop);
+  // dropped anywhere else on the note (title, margins, empty space below) they go at the end.
+  const [fileOver, setFileOver] = useState(false);
+  const hasFiles = (e: React.DragEvent) => Array.from(e.dataTransfer?.types ?? []).includes("Files");
+  const onPaneDragOver = (e: React.DragEvent) => {
+    if (!hasFiles(e) || !editor?.isEditable) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = "copy";
+    if (!fileOver) setFileOver(true);
+  };
+  const onPaneDragLeave = (e: React.DragEvent) => {
+    if (!paneRef.current?.contains(e.relatedTarget as Node | null)) setFileOver(false);
+  };
+  const onPaneDrop = (e: React.DragEvent) => {
+    setFileOver(false);
+    if (!hasFiles(e) || !editor?.isEditable || e.defaultPrevented) return;
+    e.preventDefault();
+    const list = e.dataTransfer.files;
+    const end = editor.state.doc.content.size;
+    const pics = imageFiles(list);
+    const clips = audioFiles(list);
+    const docs = attachmentFiles(list);
+    if (pics.length) void insertImages(editor, pics, end);
+    if (clips.length) void insertAudio(editor, clips, end);
+    if (docs.length) void insertFiles(editor, docs, end);
+  };
+
   return (
-    <section className={`editor-pane${p.onCloseSide ? " is-side" : ""}`} ref={paneRef}>
+    <section
+      className={`editor-pane${p.onCloseSide ? " is-side" : ""}${fileOver ? " is-file-over" : ""}`}
+      ref={paneRef}
+      onDragOver={onPaneDragOver}
+      onDragLeave={onPaneDragLeave}
+      onDrop={onPaneDrop}
+    >
       <div className="ep-topbar">
         <div className="ep-topbar-left">
           {p.onCloseSide ? (

@@ -280,7 +280,12 @@ User-facing docs, setup and build steps: **README.md**.
   text only, "#word" defused with a word joiner (else Hashtags would tag the note). Swift commands must also be in
   native-ios build.rs COMMANDS + permissions/default.toml (allow-ocr, allow-transcribe, allow-webpage).
   The Windows/Mac OCR Rust code and the Swift code could not be compiled in the cloud container (no Apple/Windows targets):
-  first real check is the CI build.
+  the CI build is the check (all three compiled 2026-12-17). Windows OCR: display languages first, else any installed OCR
+  language, else a clear error. Pictures show a "Text" button (panel: text, Copy, Read again, or the error) so OCR is visible.
+- Dragging files in (2026-12-17): Tauri's own drop handler swallowed OS file drops, so the main window has
+  `"dragDropEnabled": false` (tauri.conf.json) and the quick note `.disable_drag_drop_handler()` → plain HTML drag and drop:
+  on the text = SmartPaste.handleDrop (at that place), elsewhere on the note = EditorPane `onPaneDrop` (at the end, dashed
+  outline while over); main.tsx prevents a file dropped outside a note from opening in the window.
 
 ## Releasing
 - Git repo lives on the Windows PC only (`.git` is Dropbox-ignored). Commit + `git push` to `main` = release:

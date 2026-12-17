@@ -296,6 +296,8 @@ fn show_quick_note(app: &AppHandle) {
         .always_on_top(true)
         // Mac: the first click on the window already places the cursor (not just brings it forward).
         .accept_first_mouse(true)
+        // Files dragged in reach the page (HTML drag and drop), like the main window ("dragDropEnabled": false).
+        .disable_drag_drop_handler()
         .focused(true);
     // Bottom-right corner of the screen, like a sticky note.
     if let Ok(Some(monitor)) = app.primary_monitor() {
