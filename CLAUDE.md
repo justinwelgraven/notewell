@@ -282,6 +282,9 @@ User-facing docs, setup and build steps: **README.md**.
   The Windows/Mac OCR Rust code and the Swift code could not be compiled in the cloud container (no Apple/Windows targets):
   the CI build is the check (all three compiled 2026-12-17). Windows OCR: display languages first, else any installed OCR
   language, else a clear error. Pictures show a "Text" button (panel: text, Copy, Read again, or the error) so OCR is visible.
+- Tags bar under a note (2026-12-17, Justin: "not always the same size"): a desktop window narrower than 1100 got the
+  tablet layout and with it the phone tags bar (hidden, small chips, 28px × targets). The phone styles are now inside
+  `@media (pointer: coarse)` and `is-collapsed` needs a coarse pointer too, so mouse devices always get the 44px desktop bar.
 - Dragging files in (2026-12-17): Tauri's own drop handler swallowed OS file drops, so the main window has
   `"dragDropEnabled": false` (tauri.conf.json) and the quick note `.disable_drag_drop_handler()` → plain HTML drag and drop:
   on the text = SmartPaste.handleDrop (at that place), elsewhere on the note = EditorPane `onPaneDrop` (at the end, dashed

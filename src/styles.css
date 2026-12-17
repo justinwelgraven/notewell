@@ -994,7 +994,7 @@ html.keyboard-open .app.is-compact .kb-bar { padding-left: calc(6px + env(safe-a
 .app.is-compact .nl-menu { width: 44px; height: 44px; margin-left: -10px; }
 .kb-btn { width: 44px; height: 44px; }
 .kb-done { height: 44px; }
-.app.is-compact .tag-chip button { min-width: 28px; min-height: 28px; }
+@media (pointer: coarse) { .app.is-compact .tag-chip button { min-width: 28px; min-height: 28px; } }
 .app.is-compact .modal { max-height: calc(var(--app-height, 100dvh) - env(safe-area-inset-top) - 24px); overflow-y: auto; }
 
 /* ---- Sync status + pull-to-sync in the note list ---- */
@@ -1402,7 +1402,9 @@ html[data-theme="dark"] .search-hit.is-current { background: #c07a00; box-shadow
 .nl-thumb { align-self: center; }
 .app:not(.is-compact) .nl-card-tag { display: none; }
 
-/* Phone editor: tags as one small scrolling line; tap a tag to show its × */
+/* Phone editor (touch screens only — a narrow desktop window keeps the desktop tags bar, 2026-12-17): tags as one
+   small scrolling line; tap a tag to show its × */
+@media (pointer: coarse) {
 .app.is-compact .ep-footer { min-height: 0; padding-top: 5px; gap: 8px; }
 .app.is-compact .ep-tags { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; gap: 4px; }
 .app.is-compact .ep-tags::-webkit-scrollbar { display: none; }
@@ -1416,9 +1418,10 @@ html[data-theme="dark"] .search-hit.is-current { background: #c07a00; box-shadow
 /* Grid, not flex: the scrolling tag line can never run under the edited time (it did on iPhone). */
 .app.is-compact .ep-footer { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
 .app.is-compact .ep-edited { font-size: 11px; opacity: 0.8; }
+}
 .ep-edited-short { display: none; }
-.app.is-compact .ep-edited-long { display: none; }
-.app.is-compact .ep-edited-short { display: inline; }
+@media (pointer: coarse) { .app.is-compact .ep-edited-long { display: none; } }
+@media (pointer: coarse) { .app.is-compact .ep-edited-short { display: inline; } }
 
 /* Sidebar footer: sync status + light/dark toggle (2026-12-08). */
 .sb-foot { display: flex; align-items: center; gap: 4px; margin: 6px 8px 0; }

@@ -392,6 +392,8 @@ export default function EditorPane(p: Props) {
   const [armedTag, setArmedTag] = useState<string | null>(null);
   // Touch layouts (Apple-style, 2026-12-08): formatting toolbar, tag row and attach menu open from the bottom bar.
   const touch = !!p.touchUi && !p.onCloseSide;
+  // A narrow desktop window gets the list + note layout too, but keeps the desktop tags bar (mouse, not finger).
+  const coarsePointer = typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
   const [fmtOpen, setFmtOpen] = useState(false);
   const [tagsOpen, setTagsOpen] = useState(false);
   const [attachOpen, setAttachOpen] = useState(false);
@@ -793,7 +795,7 @@ export default function EditorPane(p: Props) {
       </div>
 
       {editor && !trashed && <KeyboardBar editor={editor} onInsertImage={pickImages} />}
-      <footer className={`ep-footer${touch && !tagsOpen ? " is-collapsed" : ""}`}>
+      <footer className={`ep-footer${touch && coarsePointer && !tagsOpen ? " is-collapsed" : ""}`}>
         <div className="ep-tags">
           <Icon name="tag" size={15} />
           {note.tags.map((t) => (
