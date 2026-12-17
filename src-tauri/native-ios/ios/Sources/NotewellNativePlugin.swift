@@ -99,6 +99,7 @@ struct UpdateArgs: Decodable {
   let clearNote: Bool?
   let status: String?
   let theme: String?
+  let accent: String?
   let format: FormatState?
   let settings: SettingsState?
   /// Open the note list's search field (quick action / widget "Search").
@@ -133,6 +134,8 @@ final class NativeModel: ObservableObject {
   @Published var status = ""
   /// "system" · "light" · "dark" (Notewell's own setting, shown in the sidebar's appearance menu)
   @Published var theme = "system"
+  /// "teal" · "green" · "harbour" · "pine" (accent of the note page; prefs.ts ACCENTS)
+  @Published var accent = "teal"
   @Published var compactColumn: NavigationSplitViewColumn = .content
   @Published var showTags = false
   @Published var showSettings = false
@@ -752,6 +755,18 @@ struct SettingsSheet: View {
             Text("Dark").tag("dark")
           }
           .pickerStyle(.segmented)
+          Picker("Accent Colour", selection: Binding(
+            get: { model.accent },
+            set: { value in
+              model.accent = value
+              model.send("accent", ["text": value])
+            })
+          ) {
+            Text("Teal").tag("teal")
+            Text("Green").tag("green")
+            Text("Harbour").tag("harbour")
+            Text("Pine").tag("pine")
+          }
         }
         Section {
           Toggle("Move Ticked Items to the Bottom", isOn: pref("checkedToBottom", model.settings.checkedToBottom))
@@ -1355,6 +1370,7 @@ class NotewellNativePlugin: Plugin {
     if let title = a.listTitle { model.listTitle = title }
     if let status = a.status { model.status = status }
     if let theme = a.theme, model.theme != theme { model.theme = theme }
+    if let accent = a.accent, model.accent != accent { model.accent = accent }
     if let format = a.format { keyboardBar.format = format }
     if let settings = a.settings, model.settings != settings { model.settings = settings }
     if let json = a.widgetJson { writeWidgetData(json) }

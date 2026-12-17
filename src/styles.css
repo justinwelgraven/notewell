@@ -129,6 +129,33 @@
   --shadow-modal: 0 20px 60px rgba(0, 0, 0, 0.6);
 }
 
+/* ============ Accent colours (Settings → Accent colour; prefs.accent → html[data-accent]) ============
+   "teal" = the values above. The others are calmer; each sets the same variables in light and dark. */
+[data-accent="green"] {
+  --green: #2f7a4f; --green-hover: #256340; --green-soft: #e4f0e8; --focus-ring: rgba(47, 122, 79, 0.18);
+  --link: #2f7a4f; --sb-active: #d9eadf; --sb-active-text: #256340;
+}
+[data-theme="dark"][data-accent="green"] {
+  --green: #3f9463; --green-hover: #4fa673; --green-soft: rgba(90, 168, 119, 0.16); --focus-ring: rgba(90, 168, 119, 0.28);
+  --link: #74c08f; --sb-active: #1b3a27; --sb-active-text: #9bd8b0;
+}
+[data-accent="harbour"] {
+  --green: #2c6a85; --green-hover: #22566d; --green-soft: #e3eef3; --focus-ring: rgba(44, 106, 133, 0.18);
+  --link: #2c6a85; --sb-active: #d7e6ee; --sb-active-text: #22566d;
+}
+[data-theme="dark"][data-accent="harbour"] {
+  --green: #4384a2; --green-hover: #5195b4; --green-soft: rgba(106, 166, 194, 0.16); --focus-ring: rgba(106, 166, 194, 0.28);
+  --link: #84bcd6; --sb-active: #17323f; --sb-active-text: #a9d3e6;
+}
+[data-accent="pine"] {
+  --green: #3a7a70; --green-hover: #2e635b; --green-soft: #e5efed; --focus-ring: rgba(58, 122, 112, 0.18);
+  --link: #3a7a70; --sb-active: #d9e8e5; --sb-active-text: #2e635b;
+}
+[data-theme="dark"][data-accent="pine"] {
+  --green: #4d9287; --green-hover: #5da397; --green-soft: rgba(115, 173, 162, 0.16); --focus-ring: rgba(115, 173, 162, 0.28);
+  --link: #8cc2b8; --sb-active: #1a3632; --sb-active-text: #a9d6cd;
+}
+
 * { box-sizing: border-box; }
 html, body, #root { height: 100%; margin: 0; }
 body {
@@ -423,6 +450,17 @@ body.is-resizing iframe { pointer-events: none; }
 .theme-seg button.is-active { border-color: var(--green); color: var(--green); box-shadow: 0 0 0 1px var(--green); }
 .theme-swatch { width: 44px; height: 28px; border-radius: 4px; border: 1px solid var(--border-2); overflow: hidden; display: flex; }
 .theme-swatch i { flex: 1; }
+.accent-seg { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; padding: 2px 6px 8px; }
+.accent-seg button {
+  display: flex; flex-direction: column; align-items: center; gap: 6px;
+  padding: 8px 2px 6px; border-radius: 6px; font-size: 12px; color: var(--text-2);
+  border: 1px solid var(--border);
+}
+.accent-seg button:hover { background: var(--hover); }
+.accent-seg button.is-active { border-color: var(--green); color: var(--green); box-shadow: 0 0 0 1px var(--green); }
+/* Left half = the light-mode colour, right half = the dark-mode one. */
+.accent-swatch { width: 28px; height: 28px; border-radius: 50%; overflow: hidden; display: flex; transform: rotate(45deg); }
+.accent-swatch i { flex: 1; }
 .swatches { display: grid; grid-template-columns: repeat(4, 26px); gap: 8px; padding: 6px; }
 .toolbar .dropdown-panel:has(.swatches) { min-width: 0; }
 .swatch { width: 26px; height: 26px; border-radius: 50%; border: 1px solid rgba(128, 128, 128, 0.25); }

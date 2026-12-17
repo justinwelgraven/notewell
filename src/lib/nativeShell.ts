@@ -40,6 +40,7 @@ export interface NativeUpdate {
   status?: string;
   /** Notewell's theme setting: "system" | "light" | "dark" */
   theme?: string;
+  accent?: string;
   /** Where the cursor is, for the native keyboard bar's menus (checkmarks, undo/redo enabled). */
   format?: NativeFormat;
   /** For the native Settings screen. */

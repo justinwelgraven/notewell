@@ -47,7 +47,7 @@ const ReminderDialog = lazy(() => import("./components/ReminderDialog"));
 const FindReferences = lazy(() => import("./components/FindReferences"));
 import { linkedNoteIds, setCurrentNoteForLinks, setNoteLinkSource } from "./editor/NoteLink";
 import { setRaindropNotesSource, useRaindropConnected } from "./lib/raindrop";
-import { getPrefs, setPrefs, usePrefs } from "./lib/prefs";
+import { ACCENTS, getPrefs, setPrefs, usePrefs, type Accent } from "./lib/prefs";
 import { attachmentHit, isEmptySearch, matchesSearch, parseSearch } from "./lib/search";
 import { fillContent, fillPlaceholders, TEMPLATES, templatesNotebook, templatesOf } from "./lib/templates";
 import { findSavedPage, samePage, savedPageNote, UNREAD, unreadNotebook } from "./lib/unread";
@@ -1234,6 +1234,7 @@ export default function App() {
       // Quiet when all is well ("synced just now" all the time was noise); shown while syncing / offline / failing.
       status: dbx.connected && !/^Synced/.test(syncLabel(syncUi)) ? syncLabel(syncUi) : "",
       theme: getPrefs().theme,
+      accent: getPrefs().accent,
     });
   });
   nativeAction.current = (a: NativeAction) => {
@@ -1331,6 +1332,9 @@ export default function App() {
         break;
       case "theme":
         if (a.text === "light" || a.text === "dark" || a.text === "system") setPrefs({ theme: a.text });
+        break;
+      case "accent":
+        if (ACCENTS.some((x) => x.value === a.text)) setPrefs({ accent: a.text as Accent });
         break;
       default:
         // Editor commands (checklist, text style, attach, tags, share) go to the open note.

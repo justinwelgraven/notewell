@@ -183,6 +183,9 @@ User-facing docs, setup and build steps: **README.md**.
   light mode now: use `--sb-strong` / `--sb-active-text` / `--sb-hover-2`, never hard-coded #fff in sidebar/rail CSS.
   Selected note = soft teal + 3px teal bar. Type: list titles 14, snippets 13, meta 12, note title 28/700, body 16.
   Light/dark toggle = sun/moon button in the sidebar footer (`ThemeToggle`, sets light/dark; Settings → Theme keeps System).
+  Accent colour (2026-12-17, Justin: teal felt "a bit neon"): pref `accent` (per device) = teal (default) / green / harbour / pine
+  (`ACCENTS` in prefs.ts) → `html[data-accent]`, styles.css overrides --green/-hover/-soft, --focus-ring, --link, --sb-active(-text)
+  for light and dark. Settings → Accent colour; iPhone: native Settings sheet picker (action "accent"). The logo keeps its own colours.
 - Touch layouts (phone + unfolded list), Apple style (2026-12-08): note list = nav row (menu · filter · sort), large title
   (34), search field (`onSearch`), inset grouped sections (`groupLabel`: Pinned / Today / Yesterday / Previous 7 / 30 days /
   month / year; "Notes" when sorted by title), bottom bar (count · sync status, compose) — the floating + button is gone.

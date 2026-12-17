@@ -2,9 +2,18 @@ import { useSyncExternalStore } from "react";
 import { isNativeIOS, isTauri } from "./storage";
 
 export type Theme = "light" | "dark" | "system";
+/** Accent colour (styles.css `[data-accent]`; "teal" = the logo's, the default). Per device. */
+export type Accent = "teal" | "green" | "harbour" | "pine";
+export const ACCENTS: { value: Accent; label: string; light: string; dark: string }[] = [
+  { value: "teal", label: "Teal", light: "#0d7c78", dark: "#1a9a93" },
+  { value: "green", label: "Green", light: "#2f7a4f", dark: "#3f9463" },
+  { value: "harbour", label: "Harbour", light: "#2c6a85", dark: "#4384a2" },
+  { value: "pine", label: "Pine", light: "#3a7a70", dark: "#4d9287" },
+];
 
 export interface Prefs {
   theme: Theme;
+  accent: Accent;
   /** Copy plain text with WhatsApp-style formatting (*bold*, _italic_, ~strike~). */
   waCopy: boolean;
   /** Desktop: empty space on each side of a note, in pixels (for readability on wide windows). */
@@ -28,7 +37,7 @@ export const MARGIN_PRESETS: [string, number][] = [
 ];
 
 const KEY = "notewell-prefs";
-const DEFAULTS: Prefs = { theme: "system", waCopy: true, noteMargin: NOTE_MARGIN.default, noteFontSize: NOTE_FONT.default, checkedToBottom: false, showOutline: false };
+const DEFAULTS: Prefs = { theme: "system", accent: "teal", waCopy: true, noteMargin: NOTE_MARGIN.default, noteFontSize: NOTE_FONT.default, checkedToBottom: false, showOutline: false };
 
 function load(): Prefs {
   try {
@@ -84,6 +93,7 @@ let lastNativeTheme: string | null = null;
 export function applyTheme() {
   const dark = isDark();
   document.documentElement.dataset.theme = dark ? "dark" : "light";
+  document.documentElement.dataset.accent = prefs.accent;
   // iPhone app: WebKit has been seen keeping the note text in the old theme's colour after a switch (unreadable);
   // nudging the note's layer makes it repaint with the new colours.
   if (isNativeIOS) {

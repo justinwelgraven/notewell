@@ -3,7 +3,7 @@ import type { AppData, Note, View } from "../types";
 import { isMac, kbd, QUICK_NOTE_KEYS } from "../lib/keys";
 import { Icon } from "./Icon";
 import { Dropdown, MenuItem } from "./Menu";
-import { isDark, setPrefs, usePrefs, type Theme } from "../lib/prefs";
+import { ACCENTS, isDark, setPrefs, usePrefs, type Theme } from "../lib/prefs";
 import { quitApp } from "../lib/storage";
 import { relativeDate } from "../lib/util";
 import ScreenInfo from "./ScreenInfo";
@@ -291,6 +291,23 @@ function SettingsPanel({ onQuickNote, sync, backup }: { onQuickNote?: () => void
               <i style={{ background: t.colors[1] }} />
             </span>
             {t.label}
+          </button>
+        ))}
+      </div>
+      <div className="menu-heading">Accent colour</div>
+      <div className="accent-seg">
+        {ACCENTS.map((a) => (
+          <button
+            key={a.value}
+            className={prefs.accent === a.value ? "is-active" : ""}
+            onClick={() => setPrefs({ accent: a.value })}
+            title={`${a.label} accent`}
+          >
+            <span className="accent-swatch">
+              <i style={{ background: a.light }} />
+              <i style={{ background: a.dark }} />
+            </span>
+            {a.label}
           </button>
         ))}
       </div>
