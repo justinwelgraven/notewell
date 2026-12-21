@@ -67,7 +67,7 @@ private extension Color {
 }
 
 /// The accent for this colour scheme: the one from Settings, else Notewell's teal.
-private func accentColor(_ data: WidgetData?, _ scheme: ColorScheme) -> Color {
+private func notewellAccent(_ data: WidgetData?, _ scheme: ColorScheme) -> Color {
   let chosen = scheme == .dark ? data?.accentDark : data?.accentLight
   return Color(hex: chosen) ?? (scheme == .dark ? Color(red: 0.25, green: 0.71, blue: 0.68) : Color(red: 0.05, green: 0.49, blue: 0.47))
 }
@@ -247,7 +247,7 @@ struct NotesView: View {
   let entry: NotesEntry
 
   var body: some View {
-    let accent = accentColor(entry.data, scheme)
+    let accent = notewellAccent(entry.data, scheme)
     Group {
       if let data = entry.data, !data.notes.isEmpty {
         switch family {
@@ -396,7 +396,7 @@ struct QuickView: View {
   let entry: QuickEntry
 
   var body: some View {
-    let accent = accentColor(entry.data, scheme)
+    let accent = notewellAccent(entry.data, scheme)
     switch family {
     case .accessoryInline:
       Label("New note", systemImage: "square.and.pencil")
@@ -467,7 +467,7 @@ struct PairView: View {
   let entry: QuickEntry
 
   var body: some View {
-    let accent = accentColor(entry.data, scheme)
+    let accent = notewellAccent(entry.data, scheme)
     HStack(spacing: 10) {
       Link(destination: openApp) { bigTile("Notewell", "Open notes", "note.text", accent, filled: false) }
       Link(destination: newNote) { bigTile("New Note", "Start writing", "square.and.pencil", accent, filled: true) }
