@@ -1169,8 +1169,11 @@ export default function App() {
   }, [nativeShell, toast]);
   // iPhone app: what the "Latest notes" widget shows — newest notes and a few counts (written to the App Group by the
   // native frame). Sent a moment after changes settle, not on every keystroke.
+  const widgetAccent = usePrefs().accent;
   const widgetJson = useMemo(() => {
     if (!nativeShell || !data) return "";
+    // The widgets use the accent colour chosen in Settings.
+    const accent = ACCENTS.find((a) => a.value === widgetAccent) ?? ACCENTS[0];
     const live = data.notes.filter((n) => n.trashedAt === null);
     const templates = templatesNotebook(data.notebooks)?.id;
     const unreadNb = unreadNotebook(data.notebooks)?.id;
@@ -1191,8 +1194,10 @@ export default function App() {
       reminders: live.filter((n) => n.remindAt).length,
       unread: unreadNb ? live.filter((n) => n.notebookId === unreadNb).length : 0,
       synced: "",
+      accentLight: accent.light,
+      accentDark: accent.dark,
     });
-  }, [nativeShell, data]);
+  }, [nativeShell, data, widgetAccent]);
   useEffect(() => {
     if (!widgetJson) return;
     const t = window.setTimeout(() => pushNative({ widgetJson }), 2000);

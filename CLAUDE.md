@@ -248,6 +248,9 @@ User-facing docs, setup and build steps: **README.md**.
   writes; default group.com.notewell.desktop) + `WidgetCenter.reloadAllTimelines`. The group entitlement is put on the
   .ipa by `scripts/ios-app-group.sh` (ad-hoc codesign of the app + widget extension; AltStore keeps it when re-signing);
   without it the widget shows "Open Notewell…". Untested on a device as of 2026-12-09.
+  Modern look (2026-12-21): header with the Notewell mark + round compose button, the Settings accent colour (widgetJson
+  `accentLight`/`accentDark` from ACCENTS; Quick/Pair widgets read it too), counts as capsules, pinned = accent bar, large size
+  has search/checklist/new in the header; accent parts `.widgetAccentable()` for tinted/clear Home Screens; Lock Screen inline.
   Links `notewell://new|checklist|search|open|note?id=|save?…` (CFBundleURLTypes in Info.ios.plist): the Tauri side did
   NOT deliver them on iOS (Justin: "New note" reopened the last note), so the Swift plugin wraps the app delegate's
   `application:openURL:options:` and the scene delegate's `scene:openURLContexts:` (`installLinkHandlers`, forwarding to
