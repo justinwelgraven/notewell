@@ -48,6 +48,8 @@ Built with [Tauri 2](https://tauri.app) (native shell) + React + [TipTap](https:
 - Note filters: the filter button above the note list narrows by notebook, tag and when it was edited
 - Reminders: ⋯ → Set reminder… (later today, tomorrow, next Monday, a week, or any date); Reminders in the sidebar shows them,
   with a red count when due, and a notice pops up when one comes due
+  When one is due you get a system notification, also while Notewell is hidden in the tray / menu bar (it must be running)
+  and on the iPhone also when it's closed. The iPhone asks for permission the first time.
 - Audio clips: Insert → Audio file, or paste / drag an MP3, WAV, M4A … into a note (up to 25 MB each); synced like pictures
 - Notebook stacks: ⋯ next to a notebook → Add to stack… groups notebooks, Evernote-style
 - Paste a website link → preview card (title, description, image). On the web/iPhone version the preview comes from Microlink (a public link-preview service, which sees the pasted link)

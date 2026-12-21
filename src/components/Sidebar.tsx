@@ -7,7 +7,7 @@ import { ACCENTS, isDark, setPrefs, usePrefs, type Theme } from "../lib/prefs";
 import { quitApp } from "../lib/storage";
 import { relativeDate } from "../lib/util";
 import ScreenInfo from "./ScreenInfo";
-import type { SyncUi } from "../App";
+import type { SyncUi } from "../app/types";
 import { connectRaindrop, disconnectRaindrop, useRaindropConnected } from "../lib/raindrop";
 
 interface Props {

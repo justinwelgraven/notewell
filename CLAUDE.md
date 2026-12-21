@@ -9,7 +9,9 @@ User-facing docs, setup and build steps: **README.md**.
 - The same UI also runs as a **web app / PWA** (iPhone): `isTauri` in `src/lib/storage.ts` switches platform code
 
 ## Layout of the code
-- `src/App.tsx` — app state (notes, notebooks, views), keyboard shortcuts, sync wiring. Layout comes from
+- `src/app/` — parts of App (split 2026-12-21, no behaviour change): `useDropboxSync` (connection + engine), `useNativeFrame`
+  (iPhone frame, widgets data, notewell:// links), `reviewNotes`, `backupActions`, `AppDialogs`, `types`.
+- `src/App.tsx` — app state (notes, notebooks, views), keyboard shortcuts, note actions. Layout comes from
   `useLayoutMode()` in `src/lib/viewport.ts` (width + device orientation; iOS heights are unreliable):
   phone (one pane: width < 600, or touch + landscape + width < 900 = iPhone Duo folded sideways) · tablet (list + note,
   sidebar drawer, icon rail when ≥ 820 wide: iPhone Duo unfolded, iPad) · wide (three columns, ≥ 1100).
@@ -42,7 +44,7 @@ User-facing docs, setup and build steps: **README.md**.
 - Sync downloads/uploads 6 at a time (`pool` in engine.ts). Version history = Dropbox `files/list_revisions` + download `rev:<rev>`.
 - Web link previews: Microlink API (desktop fetches pages natively). No preview (limit / blocked / offline) → simple card from
   the URL (`basicMeta`, status "basic"), retried for a full preview once per session.
-- Tests: `npm test` (Vitest) — `lib/dates.test.ts`, `lib/search.test.ts`, `lib/findRefs.test.ts`, `lib/organize.test.ts`, `lib/reviewScan.test.ts`, `lib/reviewTags.test.ts`, `lib/reviewedNotes.test.ts`, `lib/unread.test.ts`, `lib/emoji.test.ts`, `lib/recognize.test.ts`, `sync/merge.test.ts`.
+- Tests: `npm test` (Vitest) — `lib/dates.test.ts`, `lib/search.test.ts`, `lib/findRefs.test.ts`, `lib/organize.test.ts`, `lib/reviewScan.test.ts`, `lib/reviewTags.test.ts`, `lib/reviewedNotes.test.ts`, `lib/unread.test.ts`, `lib/emoji.test.ts`, `lib/recognize.test.ts`, `sync/merge.test.ts`, `sync/engine.test.ts` (engine + picture store against a fake Dropbox / IndexedDB).
   Both GitHub workflows run them before releasing/publishing.
 - Tags/stacks: `src/lib/organize.ts`. Renaming/deleting a tag also rewrites `#tag` in note text (else Hashtags re-adds it).
   Notebook `stack` is synced through notebooks.json (the notebooks merge signature includes it).
@@ -291,6 +293,21 @@ User-facing docs, setup and build steps: **README.md**.
   `@media (pointer: coarse)` and `is-collapsed` needs a coarse pointer too, so mouse devices always get the 44px desktop bar.
 - Quick note keys (2026-12-17): save and close = Ctrl/⌘+S or Esc, both caught in the CAPTURE phase (the editor eats
   Ctrl+Enter — tick / line break — and Esc). Esc is left alone while a suggestion list (.nl-pop) or menu (.dropdown-panel) is open.
+- **Code review fixes (2026-12-21):**
+  - Damaged notes file: `files::load_notes` checks it, sets a bad one aside (`notewell-data.damaged-<secs>.json`) and uses .bak, else the
+    newest readable daily backup; `loadNotice` → toast. Files are fsynced before the rename (`write_synced`).
+  - Sync: notebooks upload BEFORE notes; a note in an unknown notebook is left alone (only a deleted one → default). An unreadable
+    file in Dropbox is skipped (`kind: "damaged"`: the local version is uploaded over it). One retry timer. A refused picture doesn't
+    block notes. Any code that creates a notebook must set `notebooksUpdatedAt` (saveToUnread didn't).
+  - The picture upload list is only changed through `changePending` (serialized; two at once lost new pictures).
+  - Unused pictures / files: `cleanUpPictures` after a full sync (every 6 h): unused for 30 days → deleted in Dropbox + here
+    (dates in images/unused.json, web: kv `images-unused`). Not in quick reach of undo / history older than that.
+  - Reminders are system notifications: App sends upcoming ones (`upcoming`) → desktop `reminders.rs` (thread, checks every 10 s;
+    tauri-plugin-notification; silent when the main window has the focus), iPhone `ReminderAlerts` (UNUserNotificationCenter,
+    local = no paid account needed; tap opens the note). Notifications on Mac / iPhone / Windows not yet seen on a real device.
+  - CSP in tauri.conf.json (desktop + iPhone). New embed providers or outside scripts need a line there (frame-src / connect-src);
+    `dangerousDisableAssetCspModification: ["style-src"]` because Tauri's nonces would switch off inline styles (BlockDrag, TipTap).
+  - ios.yml: when the widgets / share extension don't compile the app is still published, but the run turns red.
 - Dragging files in (2026-12-17): Tauri's own drop handler swallowed OS file drops, so the main window has
   `"dragDropEnabled": false` (tauri.conf.json) and the quick note `.disable_drag_drop_handler()` → plain HTML drag and drop:
   on the text = SmartPaste.handleDrop (at that place), elsewhere on the note = EditorPane `onPaneDrop` (at the end, dashed
