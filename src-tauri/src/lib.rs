@@ -6,6 +6,8 @@ mod ocr;
 #[cfg(target_os = "ios")]
 mod ios;
 mod raindrop;
+#[cfg(desktop)]
+mod reminders;
 mod spell;
 
 #[cfg(desktop)]
@@ -44,14 +46,10 @@ fn data_path(app: &AppHandle) -> Result<PathBuf, String> {
     Ok(dir.join(DATA_FILE))
 }
 
-/// Returns the saved notes JSON, or None on first launch.
+/// The saved notes (None on first launch). A damaged file is set aside and the newest readable backup used instead.
 #[tauri::command]
-fn load_data(app: AppHandle) -> Result<Option<String>, String> {
-    let path = data_path(&app)?;
-    if !path.exists() {
-        return Ok(None);
-    }
-    fs::read_to_string(path).map(Some).map_err(|e| e.to_string())
+fn load_data(app: AppHandle) -> Result<files::Loaded, String> {
+    files::load_notes(&data_path(&app)?, &files::backups_dir(&app)?)
 }
 
 /// Writes the notes JSON atomically (temp file + rename), keeps the previous version (.bak) and a
@@ -60,7 +58,7 @@ fn load_data(app: AppHandle) -> Result<Option<String>, String> {
 fn save_data(app: AppHandle, data: String) -> Result<(), String> {
     let path = data_path(&app)?;
     let tmp = path.with_extension("json.tmp");
-    fs::write(&tmp, &data).map_err(|e| e.to_string())?;
+    files::write_synced(&tmp, &data)?;
     if path.exists() {
         let _ = fs::copy(&path, path.with_extension("json.bak"));
     }
@@ -496,6 +494,9 @@ pub fn run() {
 
     let builder = builder.plugin(tauri_plugin_opener::init());
 
+    // Reminders as system notifications.
+    let builder = builder.plugin(tauri_plugin_notification::init()).manage(reminders::Reminders::default());
+
     // Automatic updates: checks GitHub releases, installs signed updates, restarts the app.
     #[cfg(desktop)]
     let builder = builder
@@ -530,6 +531,7 @@ pub fn run() {
                     eprintln!("Could not register {QUICK_LABEL} (another app may be using it): {e}");
                 }
                 build_tray(app)?;
+                reminders::watch(app.handle().clone());
                 Ok(())
             })
     };
@@ -553,6 +555,8 @@ pub fn run() {
             attachment_file,
             files::image_file_read,
             files::image_file_write,
+            files::image_file_list,
+            files::image_file_delete,
             files::backups_folder,
             spell::spell_languages,
             spell::spell_check,
@@ -561,6 +565,7 @@ pub fn run() {
             spell::spell_ignore,
             fetch_page,
             ocr::ocr_image,
+            reminders::set_reminders,
             open_quick_note,
             finish_close,
             quit,

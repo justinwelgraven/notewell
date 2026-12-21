@@ -208,4 +208,11 @@ describe("notebooks", () => {
     expect(r.notebooks.map((n) => n.id)).toEqual(["nb"]);
     expect(r.notes[0].notebookId).toBe("nb");
   });
+
+  it("keeps a note in its notebook when the note arrives before the notebook list", () => {
+    let d = applyRemote(data([]), [{ kind: "note", id: "n1", rev: "r", note: note([], { id: "n1", notebookId: "unread" }) }], "c1", () => "x").data;
+    const notebooks = [...d.notebooks, { id: "unread", name: "Unread", createdAt: 2 }];
+    d = applyRemote(d, [{ kind: "notebooks", rev: "r", file: { notebooks, deleted: [], defaultNotebookId: d.defaultNotebookId, updatedAt: 9 } }], "c2", () => "x").data;
+    expect(d.notes[0].notebookId).toBe("unread");
+  });
 });

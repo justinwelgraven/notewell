@@ -1,12 +1,12 @@
 import { fromIso } from "./lib/dates";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { AppData, Note, NoteFilter, SortMode, View } from "./types";
-import { isNativeIOS, isTauri, loadData, onAppClose, openQuickNote, saveData } from "./lib/storage";
+import { isNativeIOS, isTauri, loadData, loadNotice, onAppClose, openQuickNote, saveData } from "./lib/storage";
 import { listen } from "@tauri-apps/api/event";
 import { Resizer, useStoredNumber } from "./components/Resizer";
 import { docText, findThumb, relativeDate, seedData, uid } from "./lib/util";
 import { nativeThumb, onNativeThumbs } from "./lib/nativeThumbs";
-import { applyDynamicType, pushNative, startLinks, startNative, type NativeAction, type NativePlace, type NativeRow } from "./lib/nativeShell";
+import { applyDynamicType, pushNative, startLinks, startNative, type NativeAction, type NativePlace, type NativeRow, type UpcomingReminder } from "./lib/nativeShell";
 import Sidebar from "./components/Sidebar";
 import NoteList, { groupLabel } from "./components/NoteList";
 import EditorPane from "./components/EditorPane";
@@ -310,7 +310,11 @@ export default function App() {
         const notes = data.notes.map((n) => (!n.text && n.content ? { ...n, text: docText(n.content) } : n));
         const cleaned = dedupeStarterNotebooks({ ...data, notes });
         // If duplicate notebooks were merged, upload the cleaned-up list so every device gets it.
-        setData(cleaned.notebooks.length !== data.notebooks.length ? { ...cleaned, notebooksUpdatedAt: Date.now() } : cleaned);
+        // Once: an "Unread" notebook made before 2026-12-21 was never marked for upload.
+        const unsent = !localStorage.getItem("notewell-unread-sent") && !!unreadNotebook(cleaned.notebooks);
+        localStorage.setItem("notewell-unread-sent", "1");
+        setData(unsent || cleaned.notebooks.length !== data.notebooks.length ? { ...cleaned, notebooksUpdatedAt: Date.now() } : cleaned);
+        if (loadNotice) setToast({ text: loadNotice });
       })
       .catch((e) => setLoadError(String(e)));
     const unlisten = onAppClose(() => dataRef.current);
@@ -516,6 +520,22 @@ export default function App() {
     });
   }, [reminders, now]);
 
+  // System notifications, also when Notewell is hidden or closed (iPhone) / in the tray (Windows, Mac).
+  const upcoming = JSON.stringify(
+    reminders
+      // Ones that just came due stay in the list a while, so the desktop app's clock can't miss them.
+      .filter((n) => n.remindAt! > now - 10 * 60_000)
+      .sort((a, b) => a.remindAt! - b.remindAt!)
+      .slice(0, 60) // iOS keeps at most 64
+      .map((n) => ({ id: n.id, title: (n.title.trim() || n.text.trim().split("\n")[0] || "Untitled").slice(0, 120), at: n.remindAt! })),
+  );
+  useEffect(() => {
+    if (!loaded) return;
+    const list = JSON.parse(upcoming) as UpcomingReminder[];
+    if (nativeShell) pushNative({ reminders: list });
+    else if (isTauri) void import("@tauri-apps/api/core").then(({ invoke }) => invoke("set_reminders", { list })).catch((e) => console.warn("Reminders:", e));
+  }, [upcoming, loaded, nativeShell]);
+
   // Keep a valid selection when the list changes.
   useEffect(() => {
     if (!data) return;
@@ -632,7 +652,7 @@ export default function App() {
     nb = nb ?? newNb!;
     const note = existing ?? savedPageNote(url, title, nb.id, now);
     if (!existing) {
-      setData((d) => d && { ...d, notebooks: newNb ? [...d.notebooks, newNb] : d.notebooks, notes: [note, ...d.notes] });
+      setData((d) => d && { ...d, notebooks: newNb ? [...d.notebooks, newNb] : d.notebooks, notebooksUpdatedAt: newNb ? now : d.notebooksUpdatedAt, notes: [note, ...d.notes] });
     }
     setView({ kind: "notebook", id: existing ? existing.notebookId : nb.id });
     setSearch("");
@@ -709,7 +729,7 @@ export default function App() {
     const src = data.notes.find((n) => n.id === id);
     if (!src) return;
     const now = Date.now();
-    const copy: Note = { ...src, id: uid(), title: `${src.title || "Untitled"} (copy)`, starred: false, createdAt: now, updatedAt: now };
+    const copy: Note = { ...src, id: uid(), title: `${src.title || "Untitled"} (copy)`, starred: false, pinned: false, remindAt: null, createdAt: now, updatedAt: now };
     setData((d) => d && { ...d, notes: [copy, ...d.notes] });
     setSelectedId(copy.id);
   };
@@ -740,9 +760,10 @@ export default function App() {
     exportBackup: async () => {
       try {
         await saveNow();
-        const { name, content } = await makeBackup(dataRef.current!);
+        const { name, content, missing } = await makeBackup(dataRef.current!);
         const path = await saveFile(name, content, "application/json");
-        if (path) setToast({ text: `Backup saved to ${path}` });
+        const without = missing ? ` Not included: ${missing} picture${missing === 1 ? "" : "s"} or file${missing === 1 ? "" : "s"} that couldn't be downloaded.` : "";
+        if (path || without) setToast({ text: `Backup saved${path ? ` to ${path}` : ""}.${without}` });
       } catch (e) {
         setToast({ text: `Backup failed: ${String(e).slice(0, 120)}` });
       }

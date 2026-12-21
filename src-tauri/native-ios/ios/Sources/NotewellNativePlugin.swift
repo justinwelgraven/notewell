@@ -12,6 +12,7 @@ import WebKit
 import ObjectiveC
 import PhotosUI
 import UniformTypeIdentifiers
+import UserNotifications
 import WidgetKit
 
 // MARK: - What the page sends
@@ -88,6 +89,13 @@ struct ShareArgs: Decodable {
   let text: String
 }
 
+struct UpcomingReminder: Decodable {
+  let id: String
+  let title: String
+  /// Milliseconds since 1970.
+  let at: Double
+}
+
 struct UpdateArgs: Decodable {
   let rows: [NoteRow]?
   let places: [Place]?
@@ -108,6 +116,8 @@ struct UpdateArgs: Decodable {
   let toast: ToastInfo?
   /// What the "Latest notes" widget shows (JSON, see widgets/NotewellWidgets.swift WidgetData).
   let widgetJson: String?
+  /// Upcoming reminders, shown by iOS as notifications (also when Notewell is closed).
+  let reminders: [UpcomingReminder]?
   /// Show the note list (the widget's "Notewell" tile).
   let showList: Bool?
 }
@@ -1213,6 +1223,55 @@ final class KeyboardBar {
 
 // MARK: - Plugin
 
+/// Reminders as local notifications: iOS shows them by itself, also when Notewell isn't running. They need no paid
+/// developer account (unlike push). Tapping one opens its note.
+final class ReminderAlerts: NSObject, UNUserNotificationCenterDelegate {
+  static let shared = ReminderAlerts()
+
+  /// Replaces everything planned earlier with this list.
+  func schedule(_ list: [UpcomingReminder]) {
+    let center = UNUserNotificationCenter.current()
+    let plan = {
+      center.removeAllPendingNotificationRequests()
+      for r in list {
+        let seconds = r.at / 1000 - Date().timeIntervalSince1970
+        if seconds <= 0 { continue }
+        let content = UNMutableNotificationContent()
+        content.title = "Reminder"
+        content.body = r.title
+        content.sound = .default
+        content.userInfo = ["note": r.id]
+        let when = UNTimeIntervalNotificationTrigger(timeInterval: seconds, repeats: false)
+        center.add(UNNotificationRequest(identifier: "reminder-\(r.id)", content: content, trigger: when))
+      }
+    }
+    if list.isEmpty { return plan() }
+    // iOS asks once, the first time there is a reminder.
+    center.requestAuthorization(options: [.alert, .sound]) { granted, _ in
+      if granted { plan() }
+    }
+  }
+
+  /// Notewell is on screen: it shows its own notice.
+  func userNotificationCenter(
+    _ center: UNUserNotificationCenter, willPresent notification: UNNotification,
+    withCompletionHandler done: @escaping (UNNotificationPresentationOptions) -> Void
+  ) {
+    done([.sound])
+  }
+
+  func userNotificationCenter(
+    _ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse, withCompletionHandler done: @escaping () -> Void
+  ) {
+    if let id = response.notification.request.content.userInfo["note"] as? String,
+      let url = URL(string: "notewell://note?id=\(id)")
+    {
+      NotewellNativePlugin.receive(url)
+    }
+    done()
+  }
+}
+
 class NotewellNativePlugin: Plugin {
   let model = NativeModel()
   let keyboardBar = KeyboardBar()
@@ -1306,6 +1365,7 @@ class NotewellNativePlugin: Plugin {
     self.webview = webview
     NotewellNativePlugin.current = self
     NotewellNativePlugin.installLinkHandlers()
+    UNUserNotificationCenter.current().delegate = ReminderAlerts.shared
     // Tell the page when the keyboard comes and goes (it switches to its typing layout at once).
     let center = NotificationCenter.default
     keyboardObservers = [
@@ -1393,6 +1453,7 @@ class NotewellNativePlugin: Plugin {
     if let format = a.format { keyboardBar.format = format }
     if let settings = a.settings, model.settings != settings { model.settings = settings }
     if let json = a.widgetJson { writeWidgetData(json) }
+    if let reminders = a.reminders { ReminderAlerts.shared.schedule(reminders) }
     if a.showList == true { model.compactColumn = .content }
     if let toast = a.toast {
       withAnimation(.snappy) { model.toast = toast.text.isEmpty ? nil : toast }

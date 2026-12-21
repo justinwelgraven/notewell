@@ -34,6 +34,8 @@ export interface NotebooksFile {
 export type RemoteChange =
   | { kind: "note"; id: string; rev: string; note: Note }
   | { kind: "delete"; id: string }
+  /** The note's file in Dropbox can't be read (damaged): the version here, if any, is uploaded over it. */
+  | { kind: "damaged"; id: string; rev: string }
   | { kind: "notebooks"; rev: string; file: NotebooksFile };
 
 /*
@@ -138,6 +140,8 @@ export function applyRemote(
         meta.notes[id] = { rev, at: remote.updatedAt };
         touched.push(id);
       }
+    } else if (ch.kind === "damaged") {
+      if (idx(ch.id) >= 0) meta.notes[ch.id] = { rev: ch.rev, at: -1 }; // stays "pending"
     } else if (ch.kind === "delete") {
       const i = idx(ch.id);
       if (i >= 0 && syncedVersion(notes[i], meta)) {
@@ -179,11 +183,15 @@ export function dedupeStarterNotebooks(d: AppData): AppData {
   };
 }
 
-/** Notes whose notebook no longer exists go to the default notebook. */
+/**
+ * Notes whose notebook was deleted go to the default notebook. A notebook that's simply unknown is left alone:
+ * the note can arrive just before the notebook list that has its (new) notebook, and moving it here would put it
+ * in another notebook on this device only.
+ */
 function fixOrphans(d: AppData): AppData {
-  const ids = new Set(d.notebooks.map((nb) => nb.id));
-  if (d.notes.every((n) => ids.has(n.notebookId))) return d;
-  return { ...d, notes: d.notes.map((n) => (ids.has(n.notebookId) ? n : { ...n, notebookId: d.defaultNotebookId })) };
+  const deleted = new Set(d.deletedNotebooks ?? []);
+  if (!d.notes.some((n) => deleted.has(n.notebookId))) return d;
+  return { ...d, notes: d.notes.map((n) => (deleted.has(n.notebookId) ? { ...n, notebookId: d.defaultNotebookId } : n)) };
 }
 
 /** Combines local and remote notebook lists. Deletions on either side win. */

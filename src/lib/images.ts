@@ -13,6 +13,9 @@ import { uid } from "./util";
 
 const MAX_SIDE = 1800;
 const PENDING_KEY = "images-pending";
+const UNUSED_KEY = "images-unused";
+/** Unused pictures are kept this long (undo, version history, a note restored from a daily backup). */
+export const UNUSED_DAYS = 30;
 export const imagePath = (id: string) => `/images/${id}.dataurl`;
 export const IMAGE_THUMB_PREFIX = "nwimg:";
 
@@ -86,6 +89,21 @@ async function writePending(list: string[]): Promise<void> {
   await writePendingFile(list);
 }
 
+/**
+ * Changes to the upload list, one at a time: it's read, changed and written back, so two at once (a picture added
+ * while another finishes uploading) could drop the new one from the list — it then never reached other devices.
+ */
+let pendingLock: Promise<unknown> = Promise.resolve();
+function changePending(change: (list: string[]) => string[]): Promise<void> {
+  const run = pendingLock.then(async () => {
+    const list = await readPending();
+    const next = change(list);
+    if (next !== list) await writePending(next);
+  });
+  pendingLock = run.catch(() => undefined);
+  return run;
+}
+
 const memory = new Map<string, Promise<string>>();
 let remoteLoader: ((id: string) => Promise<string>) | null = null;
 const listeners = new Set<() => void>();
@@ -140,8 +158,7 @@ export async function addImage(file: Blob): Promise<string> {
 export async function addImageData(data: string, id = uid() + uid()): Promise<string> {
   await writeStored(id, data);
   memory.set(id, Promise.resolve(data));
-  const pending = await readPending();
-  if (!pending.includes(id)) await writePending([...pending, id]);
+  await changePending((list) => (list.includes(id) ? list : [...list, id]));
   window.dispatchEvent(new Event("notewell:images-changed"));
   return id;
 }
@@ -174,8 +191,54 @@ export async function pendingImageUploads(): Promise<string[]> {
 }
 
 export async function markImageUploaded(id: string) {
-  const pending = await readPending();
-  await writePending(pending.filter((x) => x !== id));
+  await changePending((list) => (list.includes(id) ? list.filter((x) => x !== id) : list));
+}
+
+// ---- Pictures no note uses any more ----
+async function readUnused(): Promise<Record<string, number>> {
+  if (!isTauri) return (await idbGet<Record<string, number>>(UNUSED_KEY)) ?? {};
+  try {
+    return JSON.parse((await invoke<string | null>("image_file_read", { name: "unused.json" })) ?? "{}");
+  } catch {
+    return {};
+  }
+}
+const writeUnused = (map: Record<string, number>) =>
+  isTauri ? invoke("image_file_write", { name: "unused.json", contents: JSON.stringify(map) }) : idbSet(UNUSED_KEY, map);
+
+/**
+ * Removes pictures, audio clips and files that no note has used for UNUSED_DAYS: first in Dropbox (`removeRemote`),
+ * then here. The first time one is found unused, only the date is noted; used again = forgotten.
+ */
+export async function cleanUpPictures(used: Set<string>, removeRemote: (id: string) => Promise<void>, now = Date.now()): Promise<string[]> {
+  if (isTauri) await migrateToFiles();
+  const ids = isTauri
+    ? (await invoke<string[]>("image_file_list")).filter((n) => n.endsWith(".dataurl")).map((n) => n.slice(0, -".dataurl".length))
+    : await idbKeys("images");
+  const waiting = new Set(await readPending());
+  const before = await readUnused();
+  const after: Record<string, number> = {};
+  const removed: string[] = [];
+  for (const id of ids) {
+    if (used.has(id) || waiting.has(id)) continue;
+    const since = before[id] ?? now;
+    if (now - since < UNUSED_DAYS * 86_400_000) {
+      after[id] = since;
+      continue;
+    }
+    try {
+      await removeRemote(id);
+      if (isTauri) await invoke("image_file_delete", { name: `${id}.dataurl` });
+      else await idbDelete(id, "images");
+      memory.delete(id);
+      removed.push(id);
+    } catch (e) {
+      console.warn("Couldn't remove an unused picture", e);
+      after[id] = since; // next time
+    }
+  }
+  if (JSON.stringify(after) !== JSON.stringify(before)) await writeUnused(after);
+  return removed;
 }
 
 /** All picture / audio / attachment ids used in a note body. */

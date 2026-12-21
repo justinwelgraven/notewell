@@ -5,7 +5,7 @@
  */
 import type { JSONContent } from "@tiptap/core";
 import type { AppData, Note, Notebook } from "../types";
-import { addImageData, imageIds, localImage } from "./images";
+import { addImageData, imageIds, loadImage, localImage } from "./images";
 import { dateLabel } from "./dates";
 
 interface BackupFile {
@@ -21,14 +21,17 @@ interface BackupFile {
 
 const stamp = () => new Date().toISOString().slice(0, 10);
 
-export async function makeBackup(d: AppData): Promise<{ name: string; content: string }> {
+/** `missing` = pictures / files that aren't on this device and couldn't be downloaded, so they're not in the backup. */
+export async function makeBackup(d: AppData): Promise<{ name: string; content: string; missing: number }> {
   const images: Record<string, string> = {};
+  const missing = new Set<string>();
   for (const n of d.notes) {
     for (const id of imageIds(n.content)) {
-      if (!(id in images)) {
-        const data = await localImage(id);
-        if (data) images[id] = data;
-      }
+      if (id in images || missing.has(id)) continue;
+      // Not on this device yet: from Dropbox.
+      const data = (await localImage(id)) ?? (await loadImage(id).catch(() => null));
+      if (data) images[id] = data;
+      else missing.add(id);
     }
   }
   const file: BackupFile = {
@@ -41,7 +44,7 @@ export async function makeBackup(d: AppData): Promise<{ name: string; content: s
     defaultNotebookId: d.defaultNotebookId,
     images,
   };
-  return { name: `Notewell backup ${stamp()}.json`, content: JSON.stringify(file) };
+  return { name: `Notewell backup ${stamp()}.json`, content: JSON.stringify(file), missing: missing.size };
 }
 
 /**

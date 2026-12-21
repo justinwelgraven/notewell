@@ -10,7 +10,7 @@
 import type { AppData, Note } from "../types";
 import { uid } from "../lib/util";
 import { DropboxError, download, longpoll, rpc, upload } from "./dropbox";
-import { imagePath, localImage, markImageUploaded, pendingImageUploads, setRemoteImageLoader } from "../lib/images";
+import { cleanUpPictures, imageIds, imagePath, localImage, markImageUploaded, pendingImageUploads, setRemoteImageLoader } from "../lib/images";
 import {
   NOTEBOOKS_PATH,
   applyRemote,
@@ -73,6 +73,19 @@ export async function noteVersion(rev: string): Promise<Note> {
 /** Lets React apply a state update so getData() returns the merged result. */
 const settle = () => sleep(60);
 
+/** The file's contents, or null when it isn't readable JSON of the expected shape. */
+function parseFile<T>(text: string, ok: (v: T) => boolean): T | null {
+  try {
+    const v = JSON.parse(text) as T;
+    return v && ok(v) ? v : null;
+  } catch {
+    return null;
+  }
+}
+
+/** How often unused pictures are looked for (they go once unused for 30 days, see lib/images.ts). */
+const CLEANUP_EVERY = 6 * 60 * 60 * 1000;
+
 interface ListResult {
   entries: { ".tag": "file" | "folder" | "deleted"; path_display: string; path_lower: string; rev?: string }[];
   cursor: string;
@@ -83,6 +96,8 @@ export class SyncEngine {
   private running = false;
   private queue: Promise<void> = Promise.resolve();
   private pushTimer: number | undefined;
+  private retryTimer: number | undefined;
+  private lastCleanup = 0;
   private status: SyncStatus = { state: "syncing", lastSync: null };
 
   constructor(
@@ -118,6 +133,7 @@ export class SyncEngine {
   stop() {
     this.running = false;
     window.clearTimeout(this.pushTimer);
+    window.clearTimeout(this.retryTimer);
     setRemoteImageLoader(null);
     window.removeEventListener("notewell:images-changed", this.onImagesChanged);
     document.removeEventListener("visibilitychange", this.onResume);
@@ -151,6 +167,12 @@ export class SyncEngine {
     this.onStatus(this.status);
   }
 
+  /** One retry at a time: every failed attempt used to start its own, so they piled up while offline. */
+  private retryIn(ms: number) {
+    window.clearTimeout(this.retryTimer);
+    this.retryTimer = window.setTimeout(() => this.running && this.enqueue(() => this.fullSync()), ms);
+  }
+
   private enqueue(task: () => Promise<void>): Promise<void> {
     this.queue = this.queue.then(async () => {
       if (!this.running) return;
@@ -163,12 +185,12 @@ export class SyncEngine {
         console.warn("Sync failed:", err);
         if (err.offline) {
           this.setStatus({ state: "offline", message: "Will sync when back online" });
-          window.setTimeout(() => this.running && this.enqueue(() => this.fullSync()), 20000);
+          this.retryIn(20000);
         } else if (err.status === 401 || /Not connected/.test(err.summary)) {
           this.setStatus({ state: "error", message: "Dropbox access expired, please reconnect" });
         } else {
           this.setStatus({ state: "error", message: err.summary.slice(0, 160) });
-          window.setTimeout(() => this.running && this.enqueue(() => this.fullSync()), 60000);
+          this.retryIn(60000);
         }
       }
     });
@@ -178,6 +200,22 @@ export class SyncEngine {
   private async fullSync() {
     await this.pull();
     await this.push();
+    await this.cleanUp().catch((e) => console.warn("Picture cleanup:", e));
+  }
+
+  /** Pictures and files no note uses any more are removed here and in Dropbox, after 30 days. */
+  private async cleanUp() {
+    const d = this.getData();
+    if (!d || Date.now() - this.lastCleanup < CLEANUP_EVERY) return;
+    this.lastCleanup = Date.now();
+    const used = new Set(d.notes.flatMap((n) => imageIds(n.content)));
+    await cleanUpPictures(used, async (id) => {
+      try {
+        await rpc("files/delete_v2", { path: imagePath(id) });
+      } catch (e) {
+        if (!(e instanceof DropboxError && e.is("path_lookup/not_found"))) throw e;
+      }
+    });
   }
 
   private async listChanges(): Promise<ListResult> {
@@ -209,6 +247,7 @@ export class SyncEngine {
 
     // Download changed notes a few at a time; keep the changes in Dropbox's order.
     const slots: (RemoteChange | null)[] = entries.map(() => null);
+    let unreadable = 0;
     await pool(
       entries.map((e, i) => ({ e, i })),
       PARALLEL,
@@ -219,15 +258,21 @@ export class SyncEngine {
             if (meta.notes[id]?.rev === e.rev) return; // our own upload, or already have it
             try {
               const { text, meta: fm } = await download(e.path_display);
-              const note = JSON.parse(text) as Note;
-              if (note && note.id === id) slots[i] = { kind: "note", id, rev: fm.rev ?? e.rev!, note };
+              // One damaged file must not stop everything else from syncing.
+              const note = parseFile<Note>(text, (n) => typeof n === "object" && Array.isArray(n.tags));
+              if (!note) {
+                unreadable++;
+                slots[i] = { kind: "damaged", id, rev: fm.rev ?? e.rev! };
+              } else if (note.id === id) slots[i] = { kind: "note", id, rev: fm.rev ?? e.rev!, note };
             } catch (err) {
               if (err instanceof DropboxError && err.is("path/not_found")) return; // deleted meanwhile
               throw err;
             }
           } else if (e.path_lower === NOTEBOOKS_PATH && e.rev !== meta.notebooksRev) {
             const { text, meta: fm } = await download(NOTEBOOKS_PATH);
-            slots[i] = { kind: "notebooks", rev: fm.rev ?? e.rev!, file: JSON.parse(text) as NotebooksFile };
+            const file = parseFile<NotebooksFile>(text, (f) => Array.isArray(f.notebooks));
+            if (file) slots[i] = { kind: "notebooks", rev: fm.rev ?? e.rev!, file };
+            else unreadable++;
           }
         } else if (e[".tag"] === "deleted") {
           const id = noteIdFromPath(e.path_display);
@@ -267,6 +312,10 @@ export class SyncEngine {
     });
     await settle();
     if (touched.length) this.onRemoteChanged(touched);
+    if (unreadable) {
+      const what = unreadable === 1 ? "1 file in Dropbox couldn't be read and was skipped" : `${unreadable} files in Dropbox couldn't be read and were skipped`;
+      window.dispatchEvent(new CustomEvent("notewell:toast", { detail: `${what}. Everything else is synced.` }));
+    }
   }
 
   private async push(depth = 0) {
@@ -275,14 +324,22 @@ export class SyncEngine {
     const meta = metaOf(d);
     let needPull = false;
 
-    // Pictures first, so a note never arrives on another device before its pictures.
+    // Pictures first, so a note never arrives on another device before its pictures. A picture Dropbox refuses
+    // doesn't hold up the notes; it's reported (and tried again) at the end.
+    let pictureError: unknown = null;
     await pool(await pendingImageUploads(), PARALLEL, async (id) => {
       const data = await localImage(id);
       if (data) {
         try {
           await upload(imagePath(id), data, null);
         } catch (e) {
-          if (!(e instanceof DropboxError && e.is("path/conflict"))) throw e; // already there
+          if (!(e instanceof DropboxError)) throw e;
+          if (e.offline || e.status === 401) throw e;
+          if (!e.is("path/conflict")) {
+            pictureError ??= e;
+            return;
+          }
+          // conflict = already there
         }
       }
       await markImageUploaded(id);
@@ -297,16 +354,7 @@ export class SyncEngine {
       this.update((x) => markRemoteDeleted(x, id));
     });
 
-    await pool(pendingNotes(d), PARALLEL, async (note) => {
-      try {
-        const fm = await upload(notePath(note.id), JSON.stringify(note), meta.notes[note.id]?.rev ?? null);
-        this.update((x) => markUploaded(x, note.id, fm.rev, note.updatedAt));
-      } catch (e) {
-        if (e instanceof DropboxError && e.is("path/conflict")) needPull = true;
-        else throw e;
-      }
-    });
-
+    // Notebooks before notes, so a note in a new notebook never arrives before that notebook.
     if (notebooksPending(d)) {
       const file = notebooksFileOf(d);
       try {
@@ -318,12 +366,23 @@ export class SyncEngine {
       }
     }
 
+    await pool(pendingNotes(d), PARALLEL, async (note) => {
+      try {
+        const fm = await upload(notePath(note.id), JSON.stringify(note), meta.notes[note.id]?.rev ?? null);
+        this.update((x) => markUploaded(x, note.id, fm.rev, note.updatedAt));
+      } catch (e) {
+        if (e instanceof DropboxError && e.is("path/conflict")) needPull = true;
+        else throw e;
+      }
+    });
+
     await settle();
     // Someone else changed a file we were uploading: merge their version, then upload again.
     if (needPull && depth < 2) {
       await this.pull();
       await this.push(depth + 1);
     }
+    if (pictureError) throw pictureError;
   }
 
   /** Waits for changes from other devices; pulls as soon as Dropbox reports one. */

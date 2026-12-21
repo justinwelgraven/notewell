@@ -72,7 +72,8 @@ async function pdfText(data: ArrayBuffer): Promise<string> {
     const pdfjs = await import("pdfjs-dist/legacy/build/pdf.mjs");
     const worker = (await import("pdfjs-dist/legacy/build/pdf.worker.min.mjs?url")).default;
     pdfjs.GlobalWorkerOptions.workerSrc = worker;
-    const doc = await pdfjs.getDocument({ data }).promise;
+    const loading = pdfjs.getDocument({ data });
+    const doc = await loading.promise;
     let text = "";
     for (let i = 1; i <= Math.min(doc.numPages, 60) && text.length < MAX_TEXT; i++) {
       const page = await doc.getPage(i);
@@ -98,7 +99,7 @@ async function pdfText(data: ArrayBuffer): Promise<string> {
         text += (await recognizeText(canvas.toDataURL("image/jpeg", 0.9)).catch(() => "")) + "\n";
       }
     }
-    void doc.destroy();
+    void loading.destroy();
     return text.slice(0, MAX_TEXT).trim();
   } catch (e) {
     console.warn("Couldn't read the PDF's text", e);

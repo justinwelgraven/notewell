@@ -67,9 +67,17 @@ async function saveWeb(data: AppData): Promise<void> {
   savedNotes = new Map(data.notes.map((n) => [n.id, n]));
 }
 
+/** Set when the notes file was damaged and `loadData` used a backup instead: what to tell the user. */
+export let loadNotice: string | null = null;
+
 export async function loadData(): Promise<AppData | null> {
   if (!isTauri) return loadWeb();
-  return parse(await invoke<string | null>("load_data"));
+  // Rust checks the file and falls back to the newest backup that can be read (src-tauri/src/files.rs).
+  const r = await invoke<{ data: string | null; notice: string | null }>("load_data");
+  loadNotice = r.notice;
+  const data = parse(r.data);
+  if (r.data !== null && !data) throw new Error("the notes file can't be read");
+  return data;
 }
 
 export async function saveData(data: AppData): Promise<void> {

@@ -52,8 +52,17 @@ export interface NativeUpdate {
   toast?: { text: string; action: string; key: number };
   /** Show the note list (the widget's "Notewell" tile). */
   showList?: boolean;
+  /** Upcoming reminders, for the iPhone's own notifications (all of them; replaces the earlier list). */
+  reminders?: UpcomingReminder[];
   /** Data for the "Latest notes" widget (JSON). */
   widgetJson?: string;
+}
+
+export interface UpcomingReminder {
+  id: string;
+  title: string;
+  /** ms since 1970 */
+  at: number;
 }
 
 export interface NativeFormat {

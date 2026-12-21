@@ -91,11 +91,13 @@ jobs:
           if ! npx tauri ios build --no-sign --ci; then
             # Never lose the app over an extension: try with the widgets only, then with neither.
             echo "::warning::The build with widgets + share extension failed; trying with the widgets only."
+            echo "DEGRADED=the share extension" >> "$GITHUB_ENV"
             cp "$RUNNER_TEMP/project.plain.yml" src-tauri/gen/apple/project.yml
             ruby scripts/add-ios-widgets.rb src-tauri/gen/apple/project.yml widgets
             xcodegen generate --spec src-tauri/gen/apple/project.yml
             if ! npx tauri ios build --no-sign --ci; then
               echo "::warning::The build with widgets failed too; building the app without extensions."
+              echo "DEGRADED=the widgets and the share extension" >> "$GITHUB_ENV"
               cp "$RUNNER_TEMP/project.plain.yml" src-tauri/gen/apple/project.yml
               xcodegen generate --spec src-tauri/gen/apple/project.yml
               npx tauri ios build --no-sign --ci
@@ -122,3 +124,11 @@ jobs:
               --notes "Unsigned iPhone build for AltStore. In AltStore: Sources → + → https://github.com/${{ github.repository }}/releases/download/ios/altstore.json"
           fi
           gh release upload ios Notewell.ipa altstore.json --clobber
+
+      # The app is published either way, but the run turns red so a missing extension doesn't go unnoticed
+      # (2026-12-21: a build without widgets looked like a success).
+      - name: Check that nothing was left out
+        if: ${{ env.DEGRADED != '' }}
+        run: |
+          echo "::error::Published WITHOUT $DEGRADED: it didn't compile. See the first 'error:' in the Build step."
+          exit 1
