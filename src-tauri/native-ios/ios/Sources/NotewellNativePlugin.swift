@@ -289,25 +289,44 @@ struct PlaceLabel: View {
 
 struct SidebarView: View {
   @ObservedObject var model: NativeModel
+  /// Folded sections (Notebooks, Tags, Saved Links, More), kept between launches (Justin, 2026-12-21).
+  @AppStorage("notewell-sidebar-collapsed") private var collapsedRaw = ""
+
+  private func expanded(_ name: String) -> Binding<Bool> {
+    Binding(
+      get: { !collapsedRaw.split(separator: "\n").contains(Substring(name)) },
+      set: { open in
+        var names = collapsedRaw.split(separator: "\n").map(String.init).filter { $0 != name }
+        if !open { names.append(name) }
+        collapsedRaw = names.joined(separator: "\n")
+      })
+  }
+
+  @ViewBuilder private func rows(_ places: [Place]) -> some View {
+    ForEach(places) { p in
+      if p.id.hasPrefix("tool:") {
+        Button {
+          model.send("tool", ["id": p.id])
+        } label: {
+          PlaceLabel(place: p)
+        }
+        .foregroundStyle(.primary)
+      } else {
+        PlaceLabel(place: p)
+          .badge(p.count)
+          .tag(Optional(p.id))
+      }
+    }
+  }
 
   var body: some View {
     List(selection: $model.place) {
       ForEach(model.sections, id: \.0) { section in
-        Section(section.0) {
-          ForEach(section.1) { p in
-            if p.id.hasPrefix("tool:") {
-              Button {
-                model.send("tool", ["id": p.id])
-              } label: {
-                PlaceLabel(place: p)
-              }
-              .foregroundStyle(.primary)
-            } else {
-              PlaceLabel(place: p)
-                .badge(p.count)
-                .tag(Optional(p.id))
-            }
-          }
+        if section.0.isEmpty {
+          Section { rows(section.1) }
+        } else {
+          // A section header with a chevron: tap to fold or unfold.
+          Section(section.0, isExpanded: expanded(section.0)) { rows(section.1) }
         }
       }
     }
