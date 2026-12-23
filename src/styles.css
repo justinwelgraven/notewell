@@ -971,7 +971,7 @@ html.keyboard-open .app.is-phone .ep-scroll { padding-top: calc(6px + env(safe-a
 .kb-scroll::-webkit-scrollbar { display: none; }
 .kb-btn { flex-shrink: 0; width: 42px; height: 40px; border-radius: 8px; display: grid; place-items: center; color: var(--tb-text); }
 .kb-btn.is-active { background: var(--green-soft); color: var(--green); }
-.kb-done { flex-shrink: 0; width: 48px; height: 40px; display: grid; place-items: center; color: var(--text-2); background: var(--hover); border-left: 1px solid var(--border); }
+.kb-done { flex-shrink: 0; width: 48px; height: 40px; display: grid; place-items: center; color: var(--text-2); }
 
 /* ---- iPhone (Apple HIG): edge to edge, content inside the safe areas ----
    The page draws under the status bar (black-translucent); every top bar adds the status-bar inset.

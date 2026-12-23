@@ -484,6 +484,8 @@ struct NotesListView: View {
                 } label: {
                   Label("Delete", systemImage: "trash.fill")
                 }
+                // Its own red: it takes over the frame's tint (the text colour), which is white in dark mode.
+                .tint(.red)
                 Button {
                   model.act("star", row.id)
                 } label: {
@@ -1092,6 +1094,8 @@ final class KeyboardBar {
   }
   private let tick = UISelectionFeedbackGenerator()
   private let height: CGFloat = 48
+  /// One colour for the whole strip, the "hide keyboard" end included (Justin, 2026-12-23: "one bar").
+  static let background = UIColor.secondarySystemBackground
   private var row: UIStackView?
   /// Every button with what it looks like for the current cursor position.
   private var states: [(button: UIButton, on: (FormatState) -> Bool, enabled: (FormatState) -> Bool)] = []
@@ -1203,7 +1207,7 @@ final class KeyboardBar {
   private func build() -> UIView {
     let view = UIView(frame: CGRect(x: 0, y: 0, width: 390, height: height))
     view.autoresizingMask = [.flexibleWidth]
-    view.backgroundColor = .systemBackground
+    view.backgroundColor = KeyboardBar.background
 
     let scroll = SwipeRow()
     scroll.showsHorizontalScrollIndicator = false
@@ -1219,13 +1223,11 @@ final class KeyboardBar {
     let hide = base("chevron.down", "Hide keyboard")
     hide.addAction(UIAction { [weak self] _ in self?.webview?.endEditing(true) }, for: .touchUpInside)
     let end = UIView()
-    end.backgroundColor = .secondarySystemBackground
-    let edge = UIView()
-    edge.backgroundColor = .separator
+    end.backgroundColor = KeyboardBar.background
     let top = UIView()
     top.backgroundColor = .separator
 
-    for v in [scroll, fade, end, edge, top, hide] as [UIView] {
+    for v in [scroll, fade, end, top, hide] as [UIView] {
       v.translatesAutoresizingMaskIntoConstraints = false
       view.addSubview(v)
     }
@@ -1245,10 +1247,6 @@ final class KeyboardBar {
       end.trailingAnchor.constraint(equalTo: view.trailingAnchor),
       end.topAnchor.constraint(equalTo: view.topAnchor),
       end.bottomAnchor.constraint(equalTo: view.bottomAnchor),
-      edge.trailingAnchor.constraint(equalTo: end.leadingAnchor),
-      edge.topAnchor.constraint(equalTo: view.topAnchor),
-      edge.bottomAnchor.constraint(equalTo: view.bottomAnchor),
-      edge.widthAnchor.constraint(equalToConstant: hair),
       scroll.leadingAnchor.constraint(equalTo: safe.leadingAnchor),
       scroll.trailingAnchor.constraint(equalTo: end.leadingAnchor),
       scroll.topAnchor.constraint(equalTo: view.topAnchor),
@@ -1323,7 +1321,7 @@ private final class FadeView: UIView {
 
   private func paint() {
     guard let gradient = layer as? CAGradientLayer else { return }
-    let color = UIColor.systemBackground.resolvedColor(with: traitCollection)
+    let color = KeyboardBar.background.resolvedColor(with: traitCollection)
     gradient.colors = [color.withAlphaComponent(0).cgColor, color.cgColor]
     gradient.startPoint = CGPoint(x: 0, y: 0.5)
     gradient.endPoint = CGPoint(x: 1, y: 0.5)
