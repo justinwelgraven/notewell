@@ -78,7 +78,9 @@ export interface NativeFormat {
   canUndo: boolean;
   canRedo: boolean;
   heading: number;
-  selection: boolean;
+  color: boolean;
+  /** The cursor is in the note's text (not the title or a tag field): the bar's buttons work only there. */
+  editing: boolean;
 }
 
 export type NativeAction = { type: string; id?: string; text?: string; kind?: string };

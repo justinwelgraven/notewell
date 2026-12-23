@@ -224,9 +224,14 @@ User-facing docs, setup and build steps: **README.md**.
   `notewell:native-cmd`. Attach opens the page's own menu (file pickers need a tap in the page); share uses the native
   share sheet (`share` command). Requires iOS 17. Settings = the page's sidebar drawer.
   Native feel, same editor engine (Justin chose this over a Swift editor rewrite, 2026-12-08): the formatting bar above the
-  keyboard is a system UIToolbar set as WKContentView's `inputAccessoryView` (`KeyboardBar` in the Swift plugin:
-  checklist, Aa menu, lists menu, attach, undo/redo, hide keyboard); the page sends `format` (cursor state) and runs
-  `fmt` actions (`runFormat` in EditorPane); the page's .kb-bar is hidden. Haptics: native actions + `haptic` command
+  keyboard is WKContentView's `inputAccessoryView` (`KeyboardBar` in the Swift plugin). Since 2026-12-23 (Justin: "more like"
+  Evernote's) it's a full-width strip, shown whenever the keyboard is open (before: only with text selected): one swipeable
+  row — undo, + (insert menu), B, I, picture, text colour, highlight, lists, style, underline, strike, indent, redo — with a
+  fixed hide-keyboard button at the right. The page sends `format` (cursor state; `editing` false = cursor in the title or a
+  tag field → buttons off) and runs `fmt` actions (`runFormat` in EditorPane, also "color:#hex" / "highlight:#hex"); the
+  page's .kb-bar is hidden.
+  Text sizes: the frame shortens the page for the keyboard, so `orientation: landscape` media rules match while typing.
+  Don't let those set sizes in the native app (title shrank 28 → 24); `layoutMode` there only changes with the width. Haptics: native actions + `haptic` command
   (checkbox ticks). List: swipe right = pin, left = delete/star (full swipe), ContentUnavailableView when empty.
   App sends rows / places / selection as separate updates (pushNative dedupes per shape; rows wait 400 ms while typing).
   Plugin permissions: every new Swift command goes in build.rs COMMANDS + permissions/default.toml; the page's

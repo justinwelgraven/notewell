@@ -26,6 +26,8 @@ import { imageFiles } from "../lib/images";
 import { insertImages } from "../editor/NoteImage";
 import { audioFiles, insertAudio } from "../editor/NoteAudio";
 import { attachmentFiles, insertFiles } from "../editor/NoteFile";
+import { insertTable } from "../editor/TableTools";
+import { insertToggle } from "../editor/Toggle";
 import { setSearchHighlight } from "../editor/SearchHighlight";
 import { kbd } from "../lib/keys";
 import WordCount from "../editor/WordCount";
@@ -955,7 +957,8 @@ function formatState(e: Editor) {
     canUndo: e.can().undo(),
     canRedo: e.can().redo(),
     heading: h,
-    selection: !e.state.selection.empty,
+    color: !!e.getAttributes("textStyle").color,
+    editing: e.isFocused,
   };
 }
 
@@ -963,7 +966,22 @@ function formatState(e: Editor) {
 function runFormat(editor: Editor, kind: string) {
   const c = () => editor.chain().focus();
   const item = editor.isActive("taskItem") ? "taskItem" : "listItem";
+  // "color:#e03b3b" / "highlight:#fff1a8"; nothing after the colon = remove it.
+  const [name, value] = kind.split(":");
+  if (name === "color") return value ? c().setColor(value).run() : c().unsetColor().run();
+  if (name === "highlight" && kind.includes(":")) return value ? c().setHighlight({ color: value }).run() : c().unsetHighlight().run();
   switch (kind) {
+    case "divider": return c().setHorizontalRule().run();
+    case "table": return void insertTable(editor);
+    case "toggle": return void insertToggle(editor);
+    case "quote": return c().toggleBlockquote().run();
+    // These open their suggestion list, which needs a space (or the line's start) before it.
+    case "notelink":
+    case "date": {
+      const { $from } = editor.state.selection;
+      const before = $from.parent.textBetween(0, $from.parentOffset, undefined, " ");
+      return c().insertContent((/\S$/.test(before) ? " " : "") + (kind === "date" ? "@" : "[[")).run();
+    }
     case "bold": return c().toggleBold().run();
     case "italic": return c().toggleItalic().run();
     case "underline": return c().toggleUnderline().run();

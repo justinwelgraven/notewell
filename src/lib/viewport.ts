@@ -280,6 +280,18 @@ export type LayoutMode = "phone" | "tablet" | "wide";
  */
 export function layoutMode(): LayoutMode {
   const w = window.innerWidth;
+  // iPhone app: only a new width can change the layout. The frame shortens the page for the keyboard, and a short
+  // page can look "sideways" (the text changed size while typing, Justin 2026-12-23).
+  if (document.documentElement.classList.contains("native-shell")) {
+    if (nativeMode?.width !== w) nativeMode = { width: w, mode: modeFor(w) };
+    return nativeMode.mode;
+  }
+  return modeFor(w);
+}
+
+let nativeMode: { width: number; mode: LayoutMode } | null = null;
+
+function modeFor(w: number): LayoutMode {
   const touch = matchMedia("(pointer: coarse)").matches;
   if (w < 600) return "phone";
   if (touch && !isPortrait() && w < 900) return "phone";

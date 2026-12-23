@@ -964,12 +964,14 @@ html.keyboard-open .app.is-phone .toolbar { display: none; } /* the bar replaces
    it's back as soon as the keyboard closes (✓ or the ⌄ button). The status bar inset moves to the text. */
 html.keyboard-open .app.is-phone .ep-topbar { display: none; }
 html.keyboard-open .app.is-phone .ep-scroll { padding-top: calc(6px + env(safe-area-inset-top)); }
-.kb-scroll { flex: 1; display: flex; align-items: center; gap: 2px; overflow-x: auto; scrollbar-width: none; }
+.kb-scroll {
+  flex: 1; display: flex; align-items: center; gap: 4px; overflow-x: auto; scrollbar-width: none; padding-right: 24px;
+  -webkit-mask-image: linear-gradient(to left, transparent, #000 36px); mask-image: linear-gradient(to left, transparent, #000 36px);
+}
 .kb-scroll::-webkit-scrollbar { display: none; }
 .kb-btn { flex-shrink: 0; width: 42px; height: 40px; border-radius: 8px; display: grid; place-items: center; color: var(--tb-text); }
 .kb-btn.is-active { background: var(--green-soft); color: var(--green); }
-.kb-sep { flex-shrink: 0; width: 1px; height: 22px; background: var(--border); margin: 0 4px; }
-.kb-done { flex-shrink: 0; width: 44px; height: 40px; border-radius: 8px; display: grid; place-items: center; color: var(--text-2); border-left: 1px solid var(--border); margin-left: 4px; }
+.kb-done { flex-shrink: 0; width: 48px; height: 40px; display: grid; place-items: center; color: var(--text-2); background: var(--hover); border-left: 1px solid var(--border); }
 
 /* ---- iPhone (Apple HIG): edge to edge, content inside the safe areas ----
    The page draws under the status bar (black-translucent); every top bar adds the status-bar inset.
@@ -1540,7 +1542,11 @@ html.native-shell, html.native-shell body { background: var(--bg); }
 html.native-shell .kb-bar { display: none !important; }
 /* iPhone app: note text follows iOS's text size (applyDynamicType in lib/nativeShell.ts). */
 html.native-shell .app.is-phone .note-body { font-size: calc(16px * var(--dyn-scale, 1)); }
-html.native-shell .app.is-tablet .note-body { font-size: calc(15.5px * var(--dyn-scale, 1)); }
+html.native-shell .app.is-tablet .note-body { font-size: calc(16px * var(--dyn-scale, 1)); }
+/* One title size, whatever the page's height: the frame shortens the page for the keyboard, which made it "landscape"
+   and the sideways rules above shrank the title while typing (Justin, 2026-12-23). */
+html.native-shell .app.is-phone .ep-title,
+html.native-shell .app.is-tablet .ep-title { font-size: 28px; line-height: 34px; margin-bottom: 14px; }
 /* iPhone app: notices are shown natively (ToastView), not by the page. */
 html.native-shell .toast { display: none !important; }
 /* iPhone app: the page's top bar is always hidden (the native toolbar replaces it), so the note keeps the same small

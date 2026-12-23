@@ -67,8 +67,10 @@ struct FormatState: Decodable, Equatable {
   var canRedo = false
   /// 0 = body text, 1–3 = heading level
   var heading = 0
-  /// Text is selected: the formatting bar shows only then.
-  var selection = false
+  /// The text at the cursor has a colour of its own.
+  var color = false
+  /// The cursor is in the note's text (not the title or a tag field): the bar's buttons work only there.
+  var editing = false
 }
 
 /// Settings the native Settings screen shows (the rest stays in the page's settings: Dropbox, Raindrop, backups).
@@ -1072,135 +1074,224 @@ final class Attacher: NSObject, PHPickerViewControllerDelegate, UIImagePickerCon
 
 // MARK: - Keyboard bar
 
-/// The formatting bar above the keyboard, as a system toolbar (like Notes): checklist, text style and list menus,
-/// attach, undo / redo, hide keyboard. It's the web view's input accessory view, so iOS places and animates it with
-/// the keyboard (iPhone Duo, floating keyboard, hardware keyboard: all handled by iOS).
+/// A row of buttons you can swipe, also when the swipe starts on a button (UIScrollView leaves those to the button).
+private final class SwipeRow: UIScrollView {
+  override func touchesShouldCancel(in view: UIView) -> Bool { true }
+}
+
+/// The formatting bar above the keyboard, like Evernote's (Justin, 2026-12-23): a strip across the whole width with
+/// every button in one swipeable row that fades out at the right, and a fixed "hide keyboard" button after it.
+/// It's the web view's input accessory view, so iOS places and animates it with the keyboard (iPhone Duo, floating
+/// keyboard, hardware keyboard: all handled by iOS). Shown whenever the keyboard is open.
 final class KeyboardBar {
   weak var model: NativeModel?
   weak var attacher: Attacher?
   weak var webview: WKWebView?
   var format = FormatState() {
-    didSet {
-      if format != oldValue { refresh() }
-      // Shown only while text is selected (Justin, 2026-12-08): iOS asks for the accessory again on reload.
-      if format.selection != oldValue.selection { content?.reloadInputViews() }
-    }
+    didSet { if format != oldValue { refresh() } }
   }
-  private weak var content: UIView?
-  private var checklistItem: UIBarButtonItem?
-  private var undoItem: UIBarButtonItem?
-  private var redoItem: UIBarButtonItem?
   private let tick = UISelectionFeedbackGenerator()
+  private let height: CGFloat = 48
+  private var row: UIStackView?
+  /// Every button with what it looks like for the current cursor position.
+  private var states: [(button: UIButton, on: (FormatState) -> Bool, enabled: (FormatState) -> Bool)] = []
 
-  lazy var toolbar: UIToolbar = build()
-  /// The accessory view: the toolbar with breathing room below it, so its buttons don't sit on the keyboard.
-  lazy var accessory: UIView = {
-    let gap: CGFloat = 10
-    let view = UIView(frame: CGRect(x: 0, y: 0, width: 390, height: 48 + gap))
-    view.autoresizingMask = [.flexibleWidth]
-    view.backgroundColor = .clear
-    let bar = self.toolbar
-    bar.frame = CGRect(x: 0, y: 0, width: view.bounds.width, height: 48)
-    bar.autoresizingMask = [.flexibleWidth]
-    view.addSubview(bar)
-    return view
-  }()
+  lazy var accessory: UIView = build()
 
   private func send(_ kind: String) {
     tick.selectionChanged()
     model?.send("fmt", ["kind": kind])
   }
 
-  private func button(_ symbol: String, _ label: String, _ kind: String) -> UIBarButtonItem {
-    let item = UIBarButtonItem(
-      title: label, image: UIImage(systemName: symbol),
-      primaryAction: UIAction(title: label, image: UIImage(systemName: symbol)) { [weak self] _ in self?.send(kind) })
-    item.accessibilityLabel = label
-    return item
+  // MARK: Buttons
+
+  private func base(_ symbol: String, _ label: String) -> UIButton {
+    var c = UIButton.Configuration.plain()
+    c.image = UIImage(systemName: symbol)
+    c.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(pointSize: 19, weight: .regular)
+    c.contentInsets = .zero
+    c.background.cornerRadius = 8
+    c.background.backgroundInsets = NSDirectionalEdgeInsets(top: 6, leading: 4, bottom: 6, trailing: 4)
+    let b = UIButton(configuration: c)
+    b.accessibilityLabel = label
+    b.configurationUpdateHandler = { b in
+      var c = b.configuration
+      // No accent colour in the app's controls: on = full text colour on a grey tile, off = softer grey.
+      c?.baseForegroundColor = !b.isEnabled ? .quaternaryLabel : b.isSelected ? .label : .secondaryLabel
+      c?.background.backgroundColor = b.isSelected || b.isHighlighted ? .tertiarySystemFill : .clear
+      b.configuration = c
+    }
+    b.widthAnchor.constraint(equalToConstant: 50).isActive = true
+    return b
   }
 
-  private func toggle(_ title: String, _ symbol: String, _ on: Bool, _ kind: String, disabled: Bool = false) -> UIAction {
-    let a = UIAction(title: title, image: UIImage(systemName: symbol), state: on ? .on : .off) { [weak self] _ in
-      self?.send(kind)
-    }
-    if disabled { a.attributes = .disabled }
-    return a
+  private func add(
+    _ symbol: String, _ label: String, _ kind: String,
+    on: @escaping (FormatState) -> Bool = { _ in false }, enabled: @escaping (FormatState) -> Bool = { _ in true }
+  ) {
+    let b = base(symbol, label)
+    b.addAction(UIAction { [weak self] _ in self?.send(kind) }, for: .touchUpInside)
+    states.append((b, on, enabled))
+    row?.addArrangedSubview(b)
+  }
+
+  private func addMenu(
+    _ symbol: String, _ label: String, on: @escaping (FormatState) -> Bool = { _ in false },
+    _ items: @escaping () -> [UIMenuElement]
+  ) {
+    let b = base(symbol, label)
+    b.menu = UIMenu(children: [UIDeferredMenuElement.uncached { done in done(items()) }])
+    b.showsMenuAsPrimaryAction = true
+    states.append((b, on, { _ in true }))
+    row?.addArrangedSubview(b)
+  }
+
+  // MARK: Menus
+
+  private func choice(_ title: String, _ image: UIImage?, _ kind: String, on: Bool = false) -> UIAction {
+    UIAction(title: title, image: image, state: on ? .on : .off) { [weak self] _ in self?.send(kind) }
+  }
+
+  private func insertMenu() -> [UIMenuElement] {
+    let blocks = UIMenu(title: "", options: .displayInline, children: [
+      choice("Divider", UIImage(systemName: "minus"), "divider"),
+      choice("Table", UIImage(systemName: "tablecells"), "table"),
+      choice("Toggle Block", UIImage(systemName: "chevron.right.square"), "toggle"),
+      choice("Quote", UIImage(systemName: "text.quote"), "quote"),
+      choice("Link to Note", UIImage(systemName: "doc.text"), "notelink"),
+      choice("Date", UIImage(systemName: "calendar"), "date"),
+    ])
+    return [UIMenu(title: "", options: .displayInline, children: attacher?.menuElements() ?? []), blocks]
   }
 
   private func styleMenu() -> [UIMenuElement] {
     let f = format
-    let marks = UIMenu(title: "", options: .displayInline, children: [
-      toggle("Bold", "bold", f.bold, "bold"),
-      toggle("Italic", "italic", f.italic, "italic"),
-      toggle("Underline", "underline", f.underline, "underline"),
-      toggle("Strikethrough", "strikethrough", f.strike, "strike"),
-    ])
-    marks.preferredElementSize = .small
-    let blocks = UIMenu(title: "", options: .displayInline, children: [
-      toggle("Title", "textformat.size.larger", f.heading == 1, "h1"),
-      toggle("Heading", "textformat.size", f.heading == 2, "h2"),
-      toggle("Subheading", "textformat.size.smaller", f.heading == 3, "h3"),
-      toggle("Body", "text.alignleft", f.heading == 0 && !f.inList, "body"),
-    ])
-    let extra = UIMenu(title: "", options: .displayInline, children: [
-      toggle("Highlight", "highlighter", f.highlight, "highlight")
-    ])
-    return [marks, blocks, extra]
-  }
-
-  private func listMenu() -> [UIMenuElement] {
-    let f = format
-    let kinds = UIMenu(title: "", options: .displayInline, children: [
-      toggle("Checklist", "checklist", f.task, "task"),
-      toggle("Bulleted List", "list.bullet", f.bullet, "bullet"),
-      toggle("Numbered List", "list.number", f.ordered, "ordered"),
-    ])
-    let indent = UIMenu(title: "", options: .displayInline, children: [
-      toggle("Indent", "increase.indent", false, "indent", disabled: !f.inList),
-      toggle("Outdent", "decrease.indent", false, "outdent", disabled: !f.inList),
-    ])
-    return [kinds, indent]
-  }
-
-  private func build() -> UIToolbar {
-    let bar = UIToolbar(frame: CGRect(x: 0, y: 0, width: 390, height: 44))
-    bar.autoresizingMask = [.flexibleWidth]
-    bar.tintColor = .label
-    // No bar of its own: just the buttons, floating over the note (the gap below shows the note, not a strip).
-    bar.setBackgroundImage(UIImage(), forToolbarPosition: .any, barMetrics: .default)
-    bar.setShadowImage(UIImage(), forToolbarPosition: .any)
-
-    let checklist = button("checklist", "Checklist", "task")
-    let style = UIBarButtonItem(
-      title: "Text Style", image: UIImage(systemName: "textformat"),
-      menu: UIMenu(children: [UIDeferredMenuElement.uncached { [weak self] done in done(self?.styleMenu() ?? []) }]))
-    let lists = UIBarButtonItem(
-      title: "Lists", image: UIImage(systemName: "list.bullet"),
-      menu: UIMenu(children: [UIDeferredMenuElement.uncached { [weak self] done in done(self?.listMenu() ?? []) }]))
-    let attach = UIBarButtonItem(
-      title: "Attach", image: UIImage(systemName: "paperclip"),
-      menu: UIMenu(children: [UIDeferredMenuElement.uncached { [weak self] done in done(self?.attacher?.menuElements() ?? []) }]))
-    let undo = button("arrow.uturn.backward", "Undo", "undo")
-    let redo = button("arrow.uturn.forward", "Redo", "redo")
-    let hide = UIBarButtonItem(
-      title: "Hide Keyboard", image: UIImage(systemName: "keyboard.chevron.compact.down"),
-      primaryAction: UIAction(title: "Hide Keyboard") { [weak self] _ in self?.webview?.endEditing(true) })
-    checklistItem = checklist
-    undoItem = undo
-    redoItem = redo
-    // Undo first, then text style, then lists and checklist (Justin, 2026-12-08).
-    bar.items = [
-      undo, .flexibleSpace(), redo, .flexibleSpace(), style, .flexibleSpace(), lists, .flexibleSpace(), checklist,
-      .flexibleSpace(), attach, .flexibleSpace(), hide,
+    return [
+      choice("Title", UIImage(systemName: "textformat.size.larger"), "h1", on: f.heading == 1),
+      choice("Heading", UIImage(systemName: "textformat.size"), "h2", on: f.heading == 2),
+      choice("Subheading", UIImage(systemName: "textformat.size.smaller"), "h3", on: f.heading == 3),
+      choice("Body", UIImage(systemName: "text.alignleft"), "body", on: f.heading == 0 && !f.inList),
     ]
-    refresh(bar)
-    return bar
   }
 
-  private func refresh(_ bar: UIToolbar? = nil) {
-    checklistItem?.isSelected = format.task
-    undoItem?.isEnabled = format.canUndo
-    redoItem?.isEnabled = format.canRedo
+  private func dot(_ rgb: UInt32) -> UIImage? {
+    let color = UIColor(
+      red: CGFloat((rgb >> 16) & 0xFF) / 255, green: CGFloat((rgb >> 8) & 0xFF) / 255, blue: CGFloat(rgb & 0xFF) / 255, alpha: 1)
+    return UIImage(systemName: "circle.fill")?.withTintColor(color, renderingMode: .alwaysOriginal)
+  }
+
+  /// Same colours as the desktop toolbar (Toolbar.tsx TEXT_COLORS / HIGHLIGHTS).
+  private func colorMenu() -> [UIMenuElement] {
+    let colors: [(String, UInt32)] = [
+      ("Gray", 0x8a8a8a), ("Red", 0xe03b3b), ("Orange", 0xf0801a), ("Yellow", 0xd4a500),
+      ("Green", 0x14995b), ("Blue", 0x2f6fde), ("Purple", 0x8b4fd8),
+    ]
+    return [choice("Default", UIImage(systemName: "circle"), "color:")]
+      + colors.map { choice($0.0, dot($0.1), String(format: "color:#%06x", $0.1)) }
+  }
+
+  private func highlightMenu() -> [UIMenuElement] {
+    let colors: [(String, UInt32)] = [
+      ("Yellow", 0xfff1a8), ("Green", 0xc9f2d6), ("Blue", 0xcde3ff), ("Pink", 0xffd6e7), ("Orange", 0xffe0bf), ("Purple", 0xe6dbff),
+    ]
+    return [choice("None", UIImage(systemName: "circle.slash"), "highlight:")]
+      + colors.map { choice($0.0, dot($0.1), String(format: "highlight:#%06x", $0.1)) }
+  }
+
+  // MARK: The strip
+
+  private func build() -> UIView {
+    let view = UIView(frame: CGRect(x: 0, y: 0, width: 390, height: height))
+    view.autoresizingMask = [.flexibleWidth]
+    view.backgroundColor = .systemBackground
+
+    let scroll = SwipeRow()
+    scroll.showsHorizontalScrollIndicator = false
+    scroll.alwaysBounceHorizontal = true
+    scroll.contentInset = UIEdgeInsets(top: 0, left: 4, bottom: 0, right: 24)
+    let row = UIStackView()
+    row.axis = .horizontal
+    row.alignment = .fill
+    self.row = row
+    scroll.addSubview(row)
+
+    let fade = FadeView()
+    let hide = base("chevron.down", "Hide keyboard")
+    hide.addAction(UIAction { [weak self] _ in self?.webview?.endEditing(true) }, for: .touchUpInside)
+    let end = UIView()
+    end.backgroundColor = .secondarySystemBackground
+    let edge = UIView()
+    edge.backgroundColor = .separator
+    let top = UIView()
+    top.backgroundColor = .separator
+
+    for v in [scroll, fade, end, edge, top, hide] as [UIView] {
+      v.translatesAutoresizingMaskIntoConstraints = false
+      view.addSubview(v)
+    }
+    row.translatesAutoresizingMaskIntoConstraints = false
+    let safe = view.safeAreaLayoutGuide
+    let hair = 1 / UIScreen.main.scale
+    NSLayoutConstraint.activate([
+      top.topAnchor.constraint(equalTo: view.topAnchor),
+      top.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+      top.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+      top.heightAnchor.constraint(equalToConstant: hair),
+      // The end block runs to the screen's edge; its button stays inside the safe area (Duo, sideways).
+      hide.trailingAnchor.constraint(equalTo: safe.trailingAnchor, constant: -2),
+      hide.topAnchor.constraint(equalTo: view.topAnchor),
+      hide.heightAnchor.constraint(equalToConstant: height),
+      end.leadingAnchor.constraint(equalTo: hide.leadingAnchor, constant: -2),
+      end.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+      end.topAnchor.constraint(equalTo: view.topAnchor),
+      end.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+      edge.trailingAnchor.constraint(equalTo: end.leadingAnchor),
+      edge.topAnchor.constraint(equalTo: view.topAnchor),
+      edge.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+      edge.widthAnchor.constraint(equalToConstant: hair),
+      scroll.leadingAnchor.constraint(equalTo: safe.leadingAnchor),
+      scroll.trailingAnchor.constraint(equalTo: end.leadingAnchor),
+      scroll.topAnchor.constraint(equalTo: view.topAnchor),
+      scroll.heightAnchor.constraint(equalToConstant: height),
+      fade.trailingAnchor.constraint(equalTo: end.leadingAnchor),
+      fade.topAnchor.constraint(equalTo: view.topAnchor, constant: hair),
+      fade.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+      fade.widthAnchor.constraint(equalToConstant: 36),
+      row.leadingAnchor.constraint(equalTo: scroll.contentLayoutGuide.leadingAnchor),
+      row.trailingAnchor.constraint(equalTo: scroll.contentLayoutGuide.trailingAnchor),
+      row.topAnchor.constraint(equalTo: scroll.contentLayoutGuide.topAnchor),
+      row.bottomAnchor.constraint(equalTo: scroll.contentLayoutGuide.bottomAnchor),
+      row.heightAnchor.constraint(equalToConstant: height),
+    ])
+
+    add("arrow.uturn.backward", "Undo", "undo", enabled: { $0.canUndo })
+    addMenu("plus.app.fill", "Insert") { [weak self] in self?.insertMenu() ?? [] }
+    add("bold", "Bold", "bold", on: { $0.bold })
+    add("italic", "Italic", "italic", on: { $0.italic })
+    let picture = base("photo", "Add picture")
+    picture.addAction(UIAction { [weak self] _ in self?.attacher?.photos() }, for: .touchUpInside)
+    states.append((picture, { _ in false }, { _ in true }))
+    row.addArrangedSubview(picture)
+    addMenu("character", "Text colour", on: { $0.color }) { [weak self] in self?.colorMenu() ?? [] }
+    addMenu("highlighter", "Highlight", on: { $0.highlight }) { [weak self] in self?.highlightMenu() ?? [] }
+    add("list.number", "Numbered list", "ordered", on: { $0.ordered })
+    add("list.bullet", "Bulleted list", "bullet", on: { $0.bullet })
+    add("checklist", "Checklist", "task", on: { $0.task })
+    addMenu("textformat.size", "Text style", on: { $0.heading > 0 }) { [weak self] in self?.styleMenu() ?? [] }
+    add("underline", "Underline", "underline", on: { $0.underline })
+    add("strikethrough", "Strikethrough", "strike", on: { $0.strike })
+    add("decrease.indent", "Outdent", "outdent", enabled: { $0.inList })
+    add("increase.indent", "Indent", "indent", enabled: { $0.inList })
+    add("arrow.uturn.forward", "Redo", "redo", enabled: { $0.canRedo })
+    refresh()
+    return view
+  }
+
+  private func refresh() {
+    for s in states {
+      s.button.isSelected = s.on(format)
+      s.button.isEnabled = format.editing && s.enabled(format)
+    }
   }
 
   /// Makes this bar the web view's input accessory (the Rust side had set it to none, removing iOS's ↑ ↓ ✓ bar).
@@ -1209,15 +1300,33 @@ final class KeyboardBar {
       let content = webview.scrollView.subviews.first(where: { String(describing: type(of: $0)).hasPrefix("WKContent") }),
       let cls = object_getClass(content)
     else { return }
-    self.content = content
     let bar = accessory
-    let block: @convention(block) (AnyObject) -> UIView? = { [weak self] _ in
-      (self?.format.selection ?? false) ? bar : nil
-    }
+    let block: @convention(block) (AnyObject) -> UIView? = { _ in bar }
     let imp = imp_implementationWithBlock(unsafeBitCast(block, to: AnyObject.self))
     // Replace on the content view's own class only (never on UIResponder: other text fields keep theirs).
     class_replaceMethod(cls, #selector(getter: UIResponder.inputAccessoryView), imp, "@@:")
     content.reloadInputViews()
+  }
+}
+
+/// The row's buttons fade into the strip before the "hide keyboard" button: there's more to swipe to.
+private final class FadeView: UIView {
+  override class var layerClass: AnyClass { CAGradientLayer.self }
+
+  override init(frame: CGRect) {
+    super.init(frame: frame)
+    isUserInteractionEnabled = false
+    paint()
+    registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (view: FadeView, _: UITraitCollection) in view.paint() }
+  }
+  required init?(coder: NSCoder) { return nil }
+
+  private func paint() {
+    guard let gradient = layer as? CAGradientLayer else { return }
+    let color = UIColor.systemBackground.resolvedColor(with: traitCollection)
+    gradient.colors = [color.withAlphaComponent(0).cgColor, color.cgColor]
+    gradient.startPoint = CGPoint(x: 0, y: 0.5)
+    gradient.endPoint = CGPoint(x: 1, y: 0.5)
   }
 }
 
