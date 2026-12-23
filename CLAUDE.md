@@ -227,7 +227,7 @@ User-facing docs, setup and build steps: **README.md**.
   keyboard is WKContentView's `inputAccessoryView` (`KeyboardBar` in the Swift plugin). Since 2026-12-23 (Justin: "more like"
   Evernote's) it's a full-width strip, shown whenever the keyboard is open (before: only with text selected): one swipeable
   row — undo, + (insert menu), B, I, picture, text colour, highlight, lists, style, underline, strike, indent, redo — with a
-  fixed hide-keyboard button at the right. The page sends `format` (cursor state; `editing` false = cursor in the title or a
+  fixed hide-keyboard button at the right (at the screen's edge, ignoring the Duo's side-column safe area). The page sends `format` (cursor state; `editing` false = cursor in the title or a
   tag field → buttons off) and runs `fmt` actions (`runFormat` in EditorPane, also "color:#hex" / "highlight:#hex"); the
   page's .kb-bar is hidden.
   Text sizes: the frame shortens the page for the keyboard, so `orientation: landscape` media rules match while typing.

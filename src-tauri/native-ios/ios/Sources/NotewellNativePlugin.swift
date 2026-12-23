@@ -1212,6 +1212,7 @@ final class KeyboardBar {
     let scroll = SwipeRow()
     scroll.showsHorizontalScrollIndicator = false
     scroll.alwaysBounceHorizontal = true
+    scroll.contentInsetAdjustmentBehavior = .never // no extra room for the Duo's side column
     scroll.contentInset = UIEdgeInsets(top: 0, left: 4, bottom: 0, right: 24)
     let row = UIStackView()
     row.axis = .horizontal
@@ -1239,8 +1240,9 @@ final class KeyboardBar {
       top.leadingAnchor.constraint(equalTo: view.leadingAnchor),
       top.trailingAnchor.constraint(equalTo: view.trailingAnchor),
       top.heightAnchor.constraint(equalToConstant: hair),
-      // The end block runs to the screen's edge; its button stays inside the safe area (Duo, sideways).
-      hide.trailingAnchor.constraint(equalTo: safe.trailingAnchor, constant: -2),
+      // To the screen's edge, NOT the safe area: on iPhone Duo that leaves out the side column (clock, back, ⋯),
+      // which ends above the keyboard, so the bar stopped short of it (Justin, 2026-12-23).
+      hide.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -8),
       hide.topAnchor.constraint(equalTo: view.topAnchor),
       hide.heightAnchor.constraint(equalToConstant: height),
       end.leadingAnchor.constraint(equalTo: hide.leadingAnchor, constant: -2),
