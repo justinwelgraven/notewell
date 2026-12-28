@@ -208,6 +208,13 @@ User-facing docs, setup and build steps: **README.md**.
   Rust: mobile `run()` = opener only; window/tray/quick-note code is `#[cfg(desktop)]`; keyring is a common dep (iOS Keychain).
   Capabilities: `default.json` is desktop-only (`platforms`), `mobile.json` + `tauri.ios.conf.json` for iOS; CI deletes
   default.json before the iOS build. "[no ios]" in a commit message skips it.
+- **iPhone install without AltStore** (2026-12-28; Justin: AltServer is unstable, no paid account): `.github/workflows/iphone-install.yml` +
+  `scripts/ios-install.mjs` on the MacBook: build signed with Xcode's free Personal Team (`tauri ios build --export-method debugging`,
+  automatic signing) → `devicectl device install app`. After a push, and twice a day: renews after 3 days (signature lasts 7); phone not reachable
+  = no error, next run tries again. First run by hand (`workflow_dispatch`; keychain prompt). Same bundle id as AltStore's re-signed app
+  (`com.notewell.desktop.<team>`), so it installs over it and keeps the data; App Group `group.com.notewell.desktop.<team>` via env NOTEWELL_TEAM /
+  NOTEWELL_GROUP in add-ios-widgets.rb (retry without it if Apple refuses). Logs are PUBLIC: print only through `say` (hides team, device, e-mail).
+  Version 1.1.<run>. The AltStore release (ios.yml) still runs as fallback; remove it once this has proven itself. NOT yet run on a real phone.
 - **iPhone Duo**: handled by the native frame (iOS places the status bar and puts the toolbars on the side itself).
   The Safari Home Screen workarounds for the Duo (side status strip `side-status`, side toolbar column `side-controls`,
   `duo-outer`, `duoDisplay()`) were removed on 2026-12-08 (Justin: done with the Home Screen version). iPhone app extras

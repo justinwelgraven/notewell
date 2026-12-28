@@ -31,7 +31,23 @@ and the result shows up in AltStore as usual. Do this once.
    ```
 5. Back on the Runners page the Mac should now show as **Idle** (green).
 
-## 3. Good to know
+## 3. Install on the iPhone without AltStore (once, 10 minutes)
+
+The MacBook can put Notewell on the iPhone itself, with the same free Apple ID, and renew it before the 7 days are up.
+
+1. **Xcode → Settings → Accounts → + → Apple Account**: sign in with the Apple ID that AltStore uses.
+2. Quit **AltServer** (menu bar) and turn off its "Launch at Login": it and Xcode can switch off each other's signing key.
+3. Connect the iPhone with a cable, unlock it and tap **Trust** if it asks. In Xcode → **Window → Devices and Simulators** wait
+   until the iPhone is ready. From then on Wi-Fi is enough.
+4. GitHub → Actions → **iPhone install (MacBook)** → **Run workflow**. Stay at the Mac: when macOS asks if *codesign* may use a
+   key, type your Mac password and choose **Always Allow**.
+5. If the app doesn't open on the iPhone: Settings → General → VPN & Device Management → your Apple ID → **Trust**.
+
+After that it runs by itself: after every push, and twice a day a check that renews the app every 3 days. The Mac has to be awake,
+and the iPhone on the same Wi-Fi (or on a cable). The full build log is on the Mac:
+`~/Library/Application Support/notewell-ios/build.log`.
+
+## 4. Good to know
 
 - Builds only run while the Mac is **on and awake** (lid closed on power is fine with an external screen;
   otherwise it sleeps). A push made while it sleeps waits and builds when it wakes.

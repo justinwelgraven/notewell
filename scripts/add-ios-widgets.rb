@@ -81,5 +81,21 @@ deps = (app["dependencies"] ||= [])
   deps << { "target" => name, "embed" => true } unless deps.any? { |d| d["target"] == name }
 end
 
+# Signed for the iPhone by the MacBook itself (scripts/ios-install.mjs): the Apple team on every target, and the App Group
+# the app and the widgets share. ALTAppGroups is where the Swift code looks up the group's name (AltStore's own key).
+if (team = ENV["NOTEWELL_TEAM"]) && !team.empty?
+  group = ENV["NOTEWELL_GROUP"].to_s
+  targets.each_value do |t|
+    ((t["settings"] ||= {})["base"] ||= {}).merge!("DEVELOPMENT_TEAM" => team, "CODE_SIGN_STYLE" => "Automatic")
+  end
+  unless group.empty?
+    { app => "#{app_name}/#{app_name}.entitlements", targets["NotewellWidgets"] => "widgets/NotewellWidgets.entitlements" }.each do |t, path|
+      ent = (t["entitlements"] ||= { "path" => path })
+      (ent["properties"] ||= {})["com.apple.security.application-groups"] = [group]
+      ((t["info"] ||= {})["properties"] ||= {})["ALTAppGroups"] = [group]
+    end
+  end
+end
+
 File.write(spec, yaml.to_yaml)
 puts "Added #{only_widgets ? "NotewellWidgets" : "NotewellWidgets + NotewellShare"} (#{version}) to #{app_name} in #{spec}"

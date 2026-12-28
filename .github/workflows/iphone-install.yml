@@ -1,0 +1,61 @@
+# Installs Notewell on Justin's iPhone straight from his MacBook (free Apple ID, no AltStore): after a push to main, and
+# twice a day to see if the 7-day signature needs renewing. Script + explanation: scripts/ios-install.mjs.
+# The phone has to be reachable (cable or the same Wi-Fi); if it isn't, the next run tries again.
+# Logs are public: the script hides team, device and account details.
+name: iPhone install (MacBook)
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ["**.md", "web/**", "release/**"]
+  schedule:
+    - cron: "23 7,18 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  install:
+    if: ${{ !contains(github.event.head_commit.message, '[no ios]') }}
+    # A run still waiting for the MacBook is replaced by the newer one.
+    concurrency:
+      group: iphone-install
+      cancel-in-progress: ${{ github.event_name == 'push' }}
+    runs-on: [self-hosted, macOS, xcode-27]
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: lts/*
+          cache: npm
+
+      - name: Pick Xcode 27
+        run: |
+          for X in $(ls -d /Applications/Xcode*.app 2>/dev/null | sort -V -r); do
+            V=$(DEVELOPER_DIR="$X/Contents/Developer" xcodebuild -version 2>/dev/null | head -n 1 | awk '{print $2}')
+            case "$V" in 27*) echo "DEVELOPER_DIR=$X/Contents/Developer" >> "$GITHUB_ENV"; exit 0 ;; esac
+          done
+          echo "::error::No Xcode 27 on this machine"; exit 1
+
+      - name: Anything to install?
+        id: check
+        run: node scripts/ios-install.mjs check ${{ github.event_name == 'workflow_dispatch' && '--force' || '' }}
+
+      - uses: dtolnay/rust-toolchain@stable
+        if: steps.check.outputs.due == 'true'
+        with:
+          targets: aarch64-apple-ios
+      - uses: swatinem/rust-cache@v2
+        if: steps.check.outputs.due == 'true'
+        with:
+          workspaces: src-tauri
+
+      - name: Build, sign and install
+        if: steps.check.outputs.due == 'true'
+        run: |
+          export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
+          npm ci
+          node scripts/set-version.mjs "1.1.${{ github.run_number }}"
+          node scripts/ios-install.mjs install
