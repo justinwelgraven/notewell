@@ -52,6 +52,8 @@ interface Props {
   onNew?: () => void;
   /** Desktop, sidebar hidden: brings it back. */
   onShowSidebar?: () => void;
+  /** Desktop, sidebar hidden: the search field is here instead (Ctrl+F). */
+  searchRef?: React.RefObject<HTMLInputElement | null>;
   listRef: React.RefObject<HTMLDivElement | null>;
 }
 
@@ -368,6 +370,25 @@ export default function NoteList(p: Props) {
           <span className="nl-count">{p.notes.length}</span>
           {tools}
         </div>
+        {p.searchRef && p.onSearch && (
+          <label className="nl-search">
+            <Icon name="search" size={16} />
+            <input
+              ref={p.searchRef}
+              placeholder="Search"
+              aria-label="Search notes"
+              value={p.search}
+              spellCheck={false}
+              onChange={(e) => p.onSearch?.(e.target.value)}
+              onKeyDown={(e) => e.key === "Escape" && p.onSearch?.("")}
+            />
+            {p.search && (
+              <button className="nl-search-clear" onClick={() => p.onSearch?.("")} title="Clear search" aria-label="Clear search">
+                <Icon name="x" size={12} />
+              </button>
+            )}
+          </label>
+        )}
           </>
         )}
         {p.isTrash && p.notes.length > 0 && <div className="nl-trash-note">Notes in Trash are deleted after 30 days</div>}

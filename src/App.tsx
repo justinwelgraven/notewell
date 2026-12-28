@@ -599,7 +599,6 @@ export default function App() {
       } else if (mod && !e.altKey && key === "f") {
         e.preventDefault();
         setFocusMode(false);
-        setPrefs({ showSidebar: true }); // that's where the search field is
         setTimeout(() => searchRef.current?.focus(), 0);
       } else if (mod && e.shiftKey && key === "u") {
         e.preventDefault();
@@ -907,7 +906,8 @@ export default function App() {
           width={compact ? undefined : listWidth}
           onMenu={compact && !showRail ? () => setDrawerOpen(true) : undefined}
           onNewNote={compact && !showRail ? createNote : undefined}
-          onSearch={compact ? setSearch : undefined}
+          onSearch={compact || !prefs.showSidebar ? setSearch : undefined}
+          searchRef={!compact && !prefs.showSidebar ? searchRef : undefined}
           touch={compact}
           grouped={!compact && prefs.groupNotes && view.kind !== "reminders"}
           onNew={compact ? undefined : createNote}

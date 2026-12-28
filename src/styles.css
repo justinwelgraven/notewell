@@ -1838,3 +1838,10 @@ html.native-shell .app .ep-scroll { padding-top: calc(6px + env(safe-area-inset-
 [data-theme="dark"] .note-body mark { color: #1d1d1f !important; }
 [data-theme="dark"] .note-body span[style*="color"] mark { color: inherit !important; }
 [data-theme="dark"] .note-body mark :is(a, .hashtag) { color: #0a5f5b; }
+
+/* Sidebar hidden: the search field moves to the note list, same look as in the sidebar. */
+.app:not(.is-compact) .nl-search { height: 32px; margin: 0 4px 12px -12px; padding: 0 12px; gap: 12px; border: 1px solid transparent; border-radius: 6px; background: var(--sb-input); color: var(--sb-muted); }
+.app:not(.is-compact) .nl-search:focus-within { border-color: var(--green); background: var(--sb-input-focus); }
+.app:not(.is-compact) .nl-search input { font-size: var(--fs-ui); }
+.app:not(.is-compact) .nl-search input::placeholder { color: var(--sb-muted); }
+.app:not(.is-compact) .nl-search-clear { width: 24px; height: 24px; margin-right: -6px; color: var(--sb-muted); }
