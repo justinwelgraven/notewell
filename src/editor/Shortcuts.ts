@@ -15,7 +15,6 @@ export const EvernoteShortcuts = Extension.create({
       "Mod-Shift-b": () => e.chain().focus().toggleBulletList().run(),
       "Mod-Shift-o": () => e.chain().focus().toggleOrderedList().run(),
       "Mod-Shift-c": () => e.chain().focus().toggleTaskList().run(),
-      "Mod-t": () => e.chain().focus().toggleStrike().run(),
       "Mod-Shift-h": () => e.chain().focus().toggleHighlight({ color: "#fff1a8" }).run(),
       "Mod-Shift-l": () => e.chain().focus().toggleCodeBlock().run(),
       "Mod-Shift-q": () => e.chain().focus().toggleBlockquote().run(),

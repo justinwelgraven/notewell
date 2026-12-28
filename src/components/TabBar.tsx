@@ -87,7 +87,7 @@ export default function TabBar({ tabs, activeId, blank, onCloseBlank, onSelect, 
           );
         })}
       </div>
-      <button className="tab-new" onClick={onNew} title="New tab" aria-label="New tab">
+      <button className="tab-new" onClick={onNew} title={`New tab (${kbd("Ctrl+T")})`} aria-label="New tab">
         <Icon name="plus" size={16} />
       </button>
     </div>

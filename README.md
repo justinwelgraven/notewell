@@ -135,7 +135,8 @@ Press **Ctrl+/** (⌘/ on Mac) in the app for the full list. Highlights:
 | Ctrl+Shift+B / O / C | ⇧⌘B / O / C | Bulleted / numbered list / checklist |
 | Ctrl+Enter | ⌘↩ | Tick checklist item |
 | Ctrl+S / Esc | ⌘S / Esc | Quick note: save and close |
-| Ctrl+T | ⌘T | Strikethrough |
+| Ctrl+T | ⌘T | New tab |
+| Ctrl+Shift+S | ⇧⌘S | Strikethrough |
 | Ctrl+Shift+H | ⇧⌘H | Highlight |
 | Ctrl+K | ⌘K | Add / edit link |
 | Ctrl+O | ⌘O | Quick switcher (jump to a note by title) |

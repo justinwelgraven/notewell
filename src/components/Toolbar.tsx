@@ -274,7 +274,7 @@ export default function Toolbar({ editor, onLink, onInsertUrl, onInsertImage, on
               />
             </div>
             <div className="menu-sep" />
-            <MenuItem active={s.strike} onSelect={() => { close(); c().toggleStrike().run(); }} shortcut={kbd("Ctrl+T")}>
+            <MenuItem active={s.strike} onSelect={() => { close(); c().toggleStrike().run(); }} shortcut={kbd("Ctrl+Shift+S")}>
               <Icon name="strike" size={16} /> Strikethrough
             </MenuItem>
             <MenuItem active={s.code} onSelect={() => { close(); c().toggleCode().run(); }} shortcut={kbd("Ctrl+E")}>

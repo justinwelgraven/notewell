@@ -619,6 +619,9 @@ export default function App() {
       } else if (e.key === "F9" && layout === "wide") {
         e.preventDefault();
         setPrefs({ showSidebar: !getPrefs().showSidebar });
+      } else if (mod && !e.shiftKey && !e.altKey && key === "t" && layout === "wide") {
+        e.preventDefault();
+        tabs.openBlank();
       } else if (e.ctrlKey && e.key === "Tab" && layout === "wide") {
         e.preventDefault();
         if (tabs.blank) tabs.closeBlank();
