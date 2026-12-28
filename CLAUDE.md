@@ -207,10 +207,12 @@ User-facing docs, setup and build steps: **README.md**.
   like the web app (IndexedDB, fetch, Dropbox paste-code sign-in via `isHomeScreenApp`), no service worker / web update notice.
   Rust: mobile `run()` = opener only; window/tray/quick-note code is `#[cfg(desktop)]`; keyring is a common dep (iOS Keychain).
   Capabilities: `default.json` is desktop-only (`platforms`), `mobile.json` + `tauri.ios.conf.json` for iOS; CI deletes
-  default.json before the iOS build. "[no ios]" in a commit message skips it.
+  default.json before the iOS build. Since 2026-12-28 only by hand (Run workflow), not on push.
 - **iPhone install without AltStore** (2026-12-28; Justin: AltServer is unstable, no paid account): `.github/workflows/iphone-install.yml` +
   `scripts/ios-install.mjs` on the MacBook: build signed with Xcode's free Personal Team (`tauri ios build --export-method debugging`,
-  automatic signing) → `devicectl device install app`. After a push, and twice a day: renews after 3 days (signature lasts 7); phone not reachable
+  automatic signing) → `devicectl device install app`. **A new version goes to the iPhone ONLY when Justin asks** (2026-12-28): `gh workflow run iphone-install.yml --ref main`; no iOS
+  workflow runs on push, so a push no longer shows Swift / iOS compile errors. Twice a day a check renews after 3 days (signature lasts 7) by rebuilding
+  the commit that is on the phone (state.json), never newer code; phone not reachable
   = no error, next run tries again. First run by hand (`workflow_dispatch`; keychain prompt). Same bundle id as AltStore's re-signed app
   (`com.notewell.desktop.<team>`), so it installs over it and keeps the data; App Group `group.com.notewell.desktop.<team>` via env NOTEWELL_TEAM /
   NOTEWELL_GROUP in add-ios-widgets.rb (retry without it if Apple refuses). Logs are PUBLIC: print only through `say` (hides team, device, e-mail).
@@ -359,7 +361,7 @@ User-facing docs, setup and build steps: **README.md**.
   "not acquired"). The MacBook must be on and awake for a release to finish.
 - Justin uses: Windows PC (desktop app), MacBook, **iPhone Duo** (foldable) with the **native iPhone app** from AltStore
   (since 2026-12-08; the Safari Home Screen version is no longer used). The iPhone work was developed on branch
-  `ios-app` and merged into main on 2026-12-09; iOS builds now run on pushes to main (self-hosted Mac runner).
+  `ios-app` and merged into main on 2026-12-09; iOS builds run on the self-hosted Mac runner, only when started by hand (since 2026-12-28).
 - Desktop: one-row toolbar (font choice removed; text size / align / indent in ⋯ More), "Text size & margins" panel, right-click note menu.
 - Web/iPhone: phone + unfolded layouts, keyboard formatting bar, edge-swipe, pull-to-sync, long-press menu, icon rail, sync line,
   Dropbox sign-in by pasting a code in the Home Screen app, "new version → Reload" notice, note text 15px / 14.5px.

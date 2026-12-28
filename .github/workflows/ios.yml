@@ -1,9 +1,8 @@
-# Builds the iPhone app (Tauri iOS shell around the same page as the web app) on every push to main,
+# Builds the iPhone app (Tauri iOS shell around the same page as the web app) only when started by hand (Run workflow),
 # UNSIGNED, and publishes it for AltStore: release "ios" (a pre-release, so the desktop apps' "latest"
 # release is never this one) gets Notewell.ipa + altstore.json. AltStore signs it with the user's own
 # free Apple account and refreshes it every 7 days. Add the source once in AltStore → Sources → +:
 #   https://github.com/justinwelgraven/notewell/releases/download/ios/altstore.json
-# "[no ios]" in the commit message skips this build.
 #
 # Where it builds (Justin, 2026-12-08: Xcode 27 machines only): Justin's own MacBook, registered as a
 # self-hosted runner with the label "xcode-27" (setup: scripts/mac-runner-setup.sh, docs/mac-build-runner.md), so builds don't wait for
@@ -12,9 +11,6 @@
 name: iPhone app (AltStore)
 
 on:
-  push:
-    branches: [main]
-    paths-ignore: ["**.md", "web/**", "release/**"]
   workflow_dispatch:
     inputs:
       runner:
@@ -28,8 +24,6 @@ permissions:
 
 jobs:
   ios:
-    if: ${{ !contains(github.event.head_commit.message, '[no ios]') }}
-    # On the job, not the workflow: a skipped run (commit marked to skip iOS) must not cancel a real build.
     concurrency:
       group: ios
       cancel-in-progress: true

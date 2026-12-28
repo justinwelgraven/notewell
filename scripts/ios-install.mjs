@@ -1,9 +1,10 @@
 /**
  * Puts Notewell on Justin's iPhone straight from his MacBook, signed with a free Apple ID (Xcode's "Personal Team"):
- * no AltStore / AltServer. Such an app runs for 7 days, so .github/workflows/iphone-install.yml also runs this on a
- * schedule and it installs again (same version, new signature; the app's data stays) well before that.
+ * no AltStore / AltServer. A new version goes to the iPhone only when the workflow is started by hand (Justin, 2026-12-28).
+ * Such an app runs for 7 days, so .github/workflows/iphone-install.yml also runs this on a schedule: that rebuilds the
+ * version that is ON the iPhone (never newer code) with a new signature; the app's data stays.
  *
- *   node scripts/ios-install.mjs check [--force]   is there something to do? (writes due=true/false for the workflow)
+ *   node scripts/ios-install.mjs check [--force]   is there something to do? (writes due=true/false and, for a renewal, ref=<commit>)
  *   node scripts/ios-install.mjs install           build, sign and install (in a throw-away checkout: it edits files)
  *
  * The app keeps the identity AltStore gave it (com.notewell.desktop.<team>), so it installs over that version.
@@ -114,7 +115,7 @@ function check(force) {
     say("Not set up yet: start this workflow by hand once (docs/mac-build-runner.md, part 3).");
     return output("due=false");
   }
-  const why = force ? "asked for" : state.commit !== commit() ? "there is a new version" : days >= RENEW_AFTER_DAYS ? "time to renew" : null;
+  const why = force ? "asked for" : days >= RENEW_AFTER_DAYS ? "time to renew" : null;
   if (!why) {
     say(`Nothing to do: installed ${days.toFixed(1)} days ago, renewed after ${RENEW_AFTER_DAYS}.`);
     return output("due=false");
@@ -128,6 +129,7 @@ function check(force) {
   }
   say(`Installing: ${why}.`);
   output("due=true");
+  if (!force) output(`ref=${state.commit}`);
 }
 
 /** Profiles of this app that are about to expire: without them Xcode asks Apple for new ones (another 7 days). */

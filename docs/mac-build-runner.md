@@ -1,7 +1,7 @@
 # Build the iPhone app on your own MacBook
 
 GitHub often has no Xcode 27 Mac free, so the iPhone build waits (and gets cancelled after 15 minutes).
-These steps make your MacBook the build machine: every push to `main` then builds the iPhone app on your Mac,
+These steps make your MacBook the build machine: the iPhone app and the Mac app are then built on your Mac,
 and the result shows up in AltStore as usual. Do this once.
 
 ## 1. Tools (about 30 minutes, mostly downloading)
@@ -51,7 +51,8 @@ The MacBook can put Notewell on the iPhone itself, with the same free Apple ID, 
    key, type your Mac password and choose **Always Allow**.
 6. If the app doesn't open on the iPhone: Settings → General → VPN & Device Management → your Apple ID → **Trust**.
 
-After that it runs by itself: after every push, and twice a day a check that renews the app every 3 days. The Mac has to be awake,
+A new version goes to the iPhone only when you start this workflow. The renewal runs by itself: twice a day a check that renews
+the version on the iPhone every 3 days. The Mac has to be awake,
 and the iPhone on the same Wi-Fi (or on a cable). The full build log is on the Mac:
 `~/Library/Application Support/notewell-ios/build.log`.
 
