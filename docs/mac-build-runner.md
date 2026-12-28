@@ -39,9 +39,17 @@ The MacBook can put Notewell on the iPhone itself, with the same free Apple ID, 
 2. Quit **AltServer** (menu bar) and turn off its "Launch at Login": it and Xcode can switch off each other's signing key.
 3. Connect the iPhone with a cable, unlock it and tap **Trust** if it asks. In Xcode → **Open Developer Tool → Device Hub** wait
    until the iPhone is ready. From then on Wi-Fi is enough.
-4. GitHub → Actions → **iPhone install (MacBook)** → **Run workflow**. Stay at the Mac: when macOS asks if *codesign* may use a
+4. Let the runner use your keychain. As a service it runs in a session of its own, where signing fails with "User interaction is not
+   allowed". In Terminal (once; again if you ever reinstall the runner service):
+
+   ```
+   cd ~/actions-runner
+   plutil -replace SessionCreate -bool false ~/Library/LaunchAgents/actions.runner.*.plist
+   ./svc.sh stop; ./svc.sh start
+   ```
+5. GitHub → Actions → **iPhone install (MacBook)** → **Run workflow**. Stay at the Mac: when macOS asks if *codesign* may use a
    key, type your Mac password and choose **Always Allow**.
-5. If the app doesn't open on the iPhone: Settings → General → VPN & Device Management → your Apple ID → **Trust**.
+6. If the app doesn't open on the iPhone: Settings → General → VPN & Device Management → your Apple ID → **Trust**.
 
 After that it runs by itself: after every push, and twice a day a check that renews the app every 3 days. The Mac has to be awake,
 and the iPhone on the same Wi-Fi (or on a cable). The full build log is on the Mac:
