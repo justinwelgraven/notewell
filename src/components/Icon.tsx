@@ -81,7 +81,7 @@ export function Icon({ name, size = 18, className, filled }: { name: string; siz
   const paths = PATHS[name] ?? [];
   return (
     <svg
-      className={`icon${className ? " " + className : ""}`}
+      className={`icon${size <= 13 ? " icon-sm" : size <= 22 ? " icon-md" : ""}${name === "more" ? " icon-more" : ""}${className ? " " + className : ""}`}
       width={size}
       height={size}
       viewBox="0 0 24 24"

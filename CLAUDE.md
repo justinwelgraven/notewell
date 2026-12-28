@@ -330,6 +330,10 @@ User-facing docs, setup and build steps: **README.md**.
   - Settings = `components/SettingsDialog.tsx` (window with sections; Ctrl+, or the top-left button; full screen on phones; also opened by the iPhone app's Settings sheet). New settings go there, as `Switch` / `Row`.
   - Sidebar can be hidden (F9, pref `showSidebar`; Ctrl+F brings it back). Its text is 1px smaller on desktop. Find references / Review links sit above Trash. The "N" icon follows the accent.
   - Expand button = last in the note's top bar, tabs stay visible in focus mode, so it never moves. "Text size & margins" is in the note's ⋯ menu (`TextSizeMenu`).
+  - **Sizes (design check, desktop; last block of styles.css, approved by Justin):** text 12 · 13 · 14 · 16 · 20 · 28 (`--fs-*`); icons 12 (arrows, ×) and 16 —
+    `Icon` adds `icon-sm` / `icon-md` and CSS sets the drawn size, so the `size` prop only picks the class on desktop; controls 32 high (24 inside one, 28 small buttons);
+    corners 6 / 10 / round; spacing in 4s; header row of all three columns = `--bar` (48). Text edges: sidebar icons x 20, list title = date headings = card text.
+    Filled buttons use `--green-fill` (white text ≥ 4.5:1 in dark mode too), small grey text `--text-3` / `--sb-muted` ≥ 4.5:1. New desktop UI: use these, no in-between sizes.
   - Don't write `useEffect(() => el.scrollTo(…))`: newer Chromium returns a promise there and React crashes on cleanup.
 
 ## Releasing
