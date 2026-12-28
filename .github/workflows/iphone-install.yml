@@ -3,7 +3,8 @@
 # that is already on the iPhone, so desktop / web changes never get there by themselves. Script + explanation: scripts/ios-install.mjs.
 # The phone has to be reachable (cable or the same Wi-Fi); if it isn't, the next run tries again.
 # Logs are public: the script hides team, device and account details.
-name: iPhone install (MacBook)
+name: iPhone app
+run-name: "${{ github.event_name == 'schedule' && 'iPhone app: renewal check' || format('iPhone app 1.1.{0}: install new version', github.run_number) }}"
 
 on:
   schedule:

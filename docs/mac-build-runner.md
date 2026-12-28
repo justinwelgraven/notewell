@@ -47,7 +47,7 @@ The MacBook puts Notewell on the iPhone itself, with your free Apple ID, and ren
    plutil -replace SessionCreate -bool false ~/Library/LaunchAgents/actions.runner.*.plist
    ./svc.sh stop; ./svc.sh start
    ```
-5. GitHub → Actions → **iPhone install (MacBook)** → **Run workflow**. Stay at the Mac: when macOS asks if *codesign* may use a
+5. GitHub → Actions → **iPhone app** → **Run workflow**. Stay at the Mac: when macOS asks if *codesign* may use a
    key, type your Mac password and choose **Always Allow**.
 6. If the app doesn't open on the iPhone: Settings → General → VPN & Device Management → your Apple ID → **Trust**.
 
@@ -60,7 +60,7 @@ and the iPhone on the same Wi-Fi (or on a cable). The full build log is on the M
 
 - Builds only run while the Mac is **on and awake** (lid closed on power is fine with an external screen;
   otherwise it sleeps). A push made while it sleeps waits and builds when it wakes.
-- An iPhone install takes about 2 minutes. You can watch it on GitHub → Actions → "iPhone install (MacBook)".
+- An iPhone install takes about 2 minutes. You can watch it on GitHub → Actions → "iPhone app".
 - Builds only run for `main` of this repository (never for pull requests from others), so
   nobody else's code runs on your Mac.
 - To stop using the Mac: in the runner folder run `./svc.sh stop` and `./svc.sh uninstall`, then remove

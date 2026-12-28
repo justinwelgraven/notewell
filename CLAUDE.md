@@ -338,6 +338,9 @@ User-facing docs, setup and build steps: **README.md**.
   GitHub Actions builds/signs Mac + Windows as `v0.1.<run>` (auto-update via `tauri-plugin-updater`, `latest.json` on GitHub releases),
   GitHub Pages (.github/workflows/web.yml) publishes the web app at https://justinwelgraven.github.io/notewell/.
   [web only] in the commit message skips the desktop release. Signing key: `notewell.key` in the project folder (Dropbox) or `~/.tauri/` (loaded by `scripts/tauri.mjs`; `*.key` is git-ignored — never commit it; GitHub secret `TAURI_SIGNING_PRIVATE_KEY`).
+- Names (2026-12-28): runs are called "Windows + Mac app 0.1.N: …", "Web version: …", "iPhone app 1.1.N: install new version" / "iPhone app: renewal check"; releases
+  "Notewell 0.1.N for Windows + Mac". Windows and Mac build one after the other (`max-parallel: 1`): at the same time they made two releases for 0.1.104, whose
+  latest.json then missed Windows. Claude's cloud session can't create / edit / delete releases (403): Justin does that on github.com.
 - Updater endpoint in `src-tauri/tauri.conf.json` → `plugins.updater.endpoints` (GitHub user/repo).
 
 ## Current state (2026-12-05)

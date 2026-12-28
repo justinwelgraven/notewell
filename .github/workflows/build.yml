@@ -7,7 +7,8 @@
 #
 # If the Mac job is cancelled after ~15 min with "not acquired by Runner", GitHub had no Mac runner
 # free: use "Re-run failed jobs" (or push again). An empty commit does NOT start this workflow (paths filter).
-name: Release Notewell
+name: Windows + Mac app
+run-name: "${{ contains(github.event.head_commit.message, '[web only]') && 'No new Windows / Mac app (web only)' || format('Windows + Mac app 0.1.{0}', github.run_number) }}${{ github.event.head_commit.message && format(': {0}', github.event.head_commit.message) || '' }}"
 
 on:
   push:
@@ -34,8 +35,15 @@ jobs:
     if: ${{ !contains(github.event.head_commit.message, '[web only]') }}
     strategy:
       fail-fast: false
+      # One after the other, Windows first: at the same time they both created the release (0.1.104 existed twice, and
+      # latest.json then missed Windows) or both rewrote latest.json (0.1.100 failed).
+      max-parallel: 1
       matrix:
         include:
+          - platform: windows
+            runner: '"windows-latest"'
+            args: ""
+            rust_targets: ""
           # The Mac app is built on Justin's MacBook (self-hosted runner, also used for the iPhone app — GitHub's Macs
           # were often busy); "Run workflow → github" uses a GitHub Mac instead. Windows stays on GitHub.
           - platform: mac
@@ -44,10 +52,6 @@ jobs:
             # busy"). Installed apps update from the .app.tar.gz anyway; a GitHub Mac still makes the .dmg.
             args: ${{ github.event.inputs.mac_runner == 'github' && '--target universal-apple-darwin' || '--target universal-apple-darwin --bundles app' }}
             rust_targets: aarch64-apple-darwin,x86_64-apple-darwin
-          - platform: windows
-            runner: '"windows-latest"'
-            args: ""
-            rust_targets: ""
     runs-on: ${{ fromJSON(matrix.runner) }}
     steps:
       - uses: actions/checkout@v7
@@ -80,7 +84,7 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ""
         with:
           tagName: v__VERSION__
-          releaseName: Notewell v__VERSION__
+          releaseName: Notewell __VERSION__ for Windows + Mac
           releaseBody: "Automatic build from ${{ github.sha }}. Installed apps update themselves."
           releaseDraft: false
           prerelease: false
