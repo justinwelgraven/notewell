@@ -2,7 +2,7 @@
 
 GitHub often has no Xcode 27 Mac free, so the iPhone build waits (and gets cancelled after 15 minutes).
 These steps make your MacBook the build machine: the iPhone app and the Mac app are then built on your Mac,
-and the result shows up in AltStore as usual. Do this once.
+and the Mac puts the iPhone app on your iPhone. Do this once.
 
 ## 1. Tools (about 30 minutes, mostly downloading)
 
@@ -31,12 +31,12 @@ and the result shows up in AltStore as usual. Do this once.
    ```
 5. Back on the Runners page the Mac should now show as **Idle** (green).
 
-## 3. Install on the iPhone without AltStore (once, 10 minutes)
+## 3. Install on the iPhone (once, 10 minutes)
 
-The MacBook can put Notewell on the iPhone itself, with the same free Apple ID, and renew it before the 7 days are up.
+The MacBook puts Notewell on the iPhone itself, with your free Apple ID, and renew it before the 7 days are up.
 
-1. **Xcode → Settings → Accounts → + → Apple Account**: sign in with the Apple ID that AltStore uses.
-2. Quit **AltServer** (menu bar) and turn off its "Launch at Login": it and Xcode can switch off each other's signing key.
+1. **Xcode → Settings → Accounts → + → Apple Account**: sign in with your Apple ID (always the same one).
+2. Don't run AltServer or Sideloadly with that Apple ID: they and Xcode can switch off each other's signing key.
 3. Connect the iPhone with a cable, unlock it and tap **Trust** if it asks. In Xcode → **Open Developer Tool → Device Hub** wait
    until the iPhone is ready. From then on Wi-Fi is enough.
 4. Let the runner use your keychain. As a service it runs in a session of its own, where signing fails with "User interaction is not
@@ -60,10 +60,8 @@ and the iPhone on the same Wi-Fi (or on a cable). The full build log is on the M
 
 - Builds only run while the Mac is **on and awake** (lid closed on power is fine with an external screen;
   otherwise it sleeps). A push made while it sleeps waits and builds when it wakes.
-- A build takes about 5–10 minutes. You can watch it on GitHub → Actions → "iPhone app (AltStore)".
-- **Backup:** GitHub → Actions → "iPhone app (AltStore)" → **Run workflow** → runner **github** builds on
-  GitHub's own Xcode 27 machines instead (when they're free).
-- The build only runs for pushes to `main` of this repository (never for pull requests from others), so
+- An iPhone install takes about 2 minutes. You can watch it on GitHub → Actions → "iPhone install (MacBook)".
+- Builds only run for `main` of this repository (never for pull requests from others), so
   nobody else's code runs on your Mac.
 - To stop using the Mac: in the runner folder run `./svc.sh stop` and `./svc.sh uninstall`, then remove
   it on the Runners page.

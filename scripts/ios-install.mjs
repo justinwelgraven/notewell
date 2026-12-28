@@ -7,7 +7,7 @@
  *   node scripts/ios-install.mjs check [--force]   is there something to do? (writes due=true/false and, for a renewal, ref=<commit>)
  *   node scripts/ios-install.mjs install           build, sign and install (in a throw-away checkout: it edits files)
  *
- * The app keeps the identity AltStore gave it (com.notewell.desktop.<team>), so it installs over that version.
+ * The app id is com.notewell.desktop.<team>: keep it, another id would be a second app without the notes.
  * The repository and its build logs are public: everything printed goes through `say`, which hides the Apple team,
  * device ids / names and e-mail addresses. The full build log stays on the Mac (STATE/build.log).
  */
@@ -166,7 +166,7 @@ function install() {
   const now = installedApp(phone);
   const found = findTeam(now.id);
   if (!found) throw new Stop("Xcode has no Apple account: Xcode → Settings → Accounts → + → Apple Account.");
-  if (!found.same) throw new Stop("Notewell on the iPhone was signed with another Apple ID. Sign in to Xcode with the one AltStore uses.");
+  if (!found.same) throw new Stop("Notewell on the iPhone was signed with another Apple ID. Sign in to Xcode with that one.");
   const { team } = found;
   const appId = `${BASE_ID}.${team}`;
 

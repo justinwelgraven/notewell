@@ -45,7 +45,7 @@ User-facing docs, setup and build steps: **README.md**.
 - Web link previews: Microlink API (desktop fetches pages natively). No preview (limit / blocked / offline) → simple card from
   the URL (`basicMeta`, status "basic"), retried for a full preview once per session.
 - Tests: `npm test` (Vitest) — `lib/dates.test.ts`, `lib/search.test.ts`, `lib/findRefs.test.ts`, `lib/organize.test.ts`, `lib/reviewScan.test.ts`, `lib/reviewTags.test.ts`, `lib/reviewedNotes.test.ts`, `lib/unread.test.ts`, `lib/emoji.test.ts`, `lib/recognize.test.ts`, `lib/tabs.test.ts`, `sync/merge.test.ts`, `sync/engine.test.ts` (engine + picture store against a fake Dropbox / IndexedDB).
-  Both GitHub workflows run them before releasing/publishing.
+  The desktop and web workflows run them before releasing/publishing.
 - Tags/stacks: `src/lib/organize.ts`. Renaming/deleting a tag also rewrites `#tag` in note text (else Hashtags re-adds it).
   Notebook `stack` is synced through notebooks.json (the notebooks merge signature includes it).
 - Note links: inline node `noteLink` (`src/editor/NoteLink.ts`, `[[` via @tiptap/suggestion); App supplies the note list
@@ -194,29 +194,21 @@ User-facing docs, setup and build steps: **README.md**.
   Open note on a phone: top bar back · star · share · more; meta line under the title (notebook picker · "10h" · #tags);
   bottom bar checklist · Aa (shows the formatting toolbar) · attach (Picture / File / Audio / Web link) · tags (shows the
   tag row) · new note. Both bottom bars hide while the keyboard is open (KeyboardBar takes over).
-- **iPhone app via AltStore** (2026-12-08; no paid Apple account): `.github/workflows/ios.yml` builds an UNSIGNED Tauri iOS
-  app on the `xcode-27` runner ONLY (Justin, 2026-12-08: "only use xcode 27 machines" — never fall back to macos-latest,
-  which only had the iOS 26.5 SDK; the iPhone Duo side toolbars need iOS 27). GitHub's xcode-27 machines are often busy
-  (jobs cancelled after 15 min "not acquired"), so the job runs on Justin's MacBook as a self-hosted runner
-  (labels self-hosted, macOS, xcode-27; setup docs/mac-build-runner.md). Run workflow → runner "github" = hosted backup.
-  The "Pick Xcode 27" step sets DEVELOPER_DIR (no sudo) and fails when the machine has no Xcode 27 (`tauri ios init` + `tauri icon ios-icon.svg` + `tauri ios build --no-sign`; `gen/` is not committed)
-  and uploads `Notewell.ipa` + `altstore.json` (`scripts/altstore-source.mjs`) to release **`ios`** (pre-release, so the
-  desktop updater's "latest" is never it). Version 1.0.<run>. AltStore source:
-  https://github.com/justinwelgraven/notewell/releases/download/ios/altstore.json — AltStore signs with the free Apple ID and
-  refreshes every 7 days. The shell only hosts the page: `isNativeIOS` (storage.ts) makes `isTauri` false, so it runs exactly
-  like the web app (IndexedDB, fetch, Dropbox paste-code sign-in via `isHomeScreenApp`), no service worker / web update notice.
-  Rust: mobile `run()` = opener only; window/tray/quick-note code is `#[cfg(desktop)]`; keyring is a common dep (iOS Keychain).
-  Capabilities: `default.json` is desktop-only (`platforms`), `mobile.json` + `tauri.ios.conf.json` for iOS; CI deletes
-  default.json before the iOS build. Since 2026-12-28 only by hand (Run workflow), not on push.
-- **iPhone install without AltStore** (2026-12-28; Justin: AltServer is unstable, no paid account): `.github/workflows/iphone-install.yml` +
-  `scripts/ios-install.mjs` on the MacBook: build signed with Xcode's free Personal Team (`tauri ios build --export-method debugging`,
-  automatic signing) → `devicectl device install app`. **A new version goes to the iPhone ONLY when Justin asks** (2026-12-28): `gh workflow run iphone-install.yml --ref main`; no iOS
-  workflow runs on push, so a push no longer shows Swift / iOS compile errors. Twice a day a check renews after 3 days (signature lasts 7) by rebuilding
-  the commit that is on the phone (state.json), never newer code; phone not reachable
-  = no error, next run tries again. First run by hand (`workflow_dispatch`; keychain prompt). Same bundle id as AltStore's re-signed app
-  (`com.notewell.desktop.<team>`), so it installs over it and keeps the data; App Group `group.com.notewell.desktop.<team>` via env NOTEWELL_TEAM /
-  NOTEWELL_GROUP in add-ios-widgets.rb (retry without it if Apple refuses). Logs are PUBLIC: print only through `say` (hides team, device, e-mail).
-  Version 1.1.<run>. The AltStore release (ios.yml) still runs as fallback; remove it once this has proven itself. NOT yet run on a real phone.
+- **iPhone app** (no paid Apple account): Tauri iOS shell, built, signed and installed by Justin's MacBook. AltStore / AltServer (since 2026-12-08) were
+  dropped and removed on 2026-12-28 (unstable), with their workflow ios.yml and scripts; there is NO fallback route, so be careful with this one.
+  `.github/workflows/iphone-install.yml` + `scripts/ios-install.mjs`: `tauri ios init` + icon + widgets (add-ios-widgets.rb + xcodegen) →
+  `tauri ios build --export-method debugging` with Xcode's free Personal Team (automatic signing) → `devicectl device install app`. `gen/` is not committed.
+  - **A new version goes to the iPhone ONLY when Justin asks** (2026-12-28): `gh workflow run iphone-install.yml --ref main`. No iOS workflow runs on push,
+    so a push no longer shows Swift / iOS compile errors. Twice a day a check renews after 3 days (signature lasts 7) by rebuilding the commit that is on
+    the phone (state.json), never newer code; phone not reachable = no error, next run tries again.
+  - Runner: self-hosted MacBook, labels self-hosted, macOS, xcode-27 (Justin: "only use xcode 27 machines"; docs/mac-build-runner.md). Its LaunchAgent needs
+    `SessionCreate` = false, else signing fails with "User interaction is not allowed" (keychain). Xcode 27's devicectl also lists simulators (`isReal`).
+  - App id `com.notewell.desktop.<team>`, App Group `group.com.notewell.desktop.<team>` (env NOTEWELL_TEAM / NOTEWELL_GROUP; Apple accepts it for the free team),
+    group name in Info.plist `ALTAppGroups` (the name is a leftover; the Swift code reads it). Logs are PUBLIC: print only through `say` (hides team, device,
+    e-mail). Version 1.1.<run>. First install worked 2026-12-28 (run 5); a renewal hasn't happened yet.
+  - `isNativeIOS` (storage.ts) makes `isTauri` false, so the page runs exactly like the web app (IndexedDB, fetch, Dropbox paste-code sign-in via
+    `isHomeScreenApp`), no service worker / web update notice. Rust: mobile `run()` = opener only; window/tray/quick-note code is `#[cfg(desktop)]`; keyring is
+    a common dep (iOS Keychain). Capabilities: `default.json` is desktop-only, `mobile.json` + `tauri.ios.conf.json` for iOS; the script deletes default.json.
 - **iPhone Duo**: handled by the native frame (iOS places the status bar and puts the toolbars on the side itself).
   The Safari Home Screen workarounds for the Duo (side status strip `side-status`, side toolbar column `side-controls`,
   `duo-outer`, `duoDisplay()`) were removed on 2026-12-08 (Justin: done with the Home Screen version). iPhone app extras
@@ -247,7 +239,6 @@ User-facing docs, setup and build steps: **README.md**.
   addPluginListener needs `allow-listeners` (registerListener / remove_listener). Links: `openExternal` uses the opener
   plugin in the iPhone app; YouTube goes through player.html there too (Error 153). Settings → bottom shows
   "native frame: on / failed: …".
-  CI: a commit message containing the skip-iOS marker skips the build — don't write it in messages that only mention it.
   Native extras (2026-12-08 batch): pickers in Swift (`Attacher`: photo library → JPEG ≤2560 px, camera, Files, audio
   files, web link) → action "files" with JSON text → EditorPane `insertPicked` (same insert paths as drop/paste);
   camera/mic texts in `src-tauri/Info.ios.plist` (merged by Tauri; Camera only offered when the key exists).
@@ -258,12 +249,10 @@ User-facing docs, setup and build steps: **README.md**.
   action "column"), note text follows iOS text size (`applyDynamicType`, --dyn-scale), tap on a link opens it
   (touchend, no editor focus).
   Widgets (2026-12-08/09, `src-tauri/native-ios/widgets/NotewellWidgets.swift`, added to the CI-generated Xcode project
-  by `scripts/add-ios-widgets.rb` + `xcodegen generate`; if that build fails the workflow builds once more without the
-  extensions): "Latest Notes" (small / medium / large: newest notes, counts, buttons), "Notewell + New Note" (medium,
+  by `scripts/add-ios-widgets.rb` + `xcodegen generate`; since 2026-12-28 no fallback: a widget that doesn't compile fails the install): "Latest Notes" (small / medium / large: newest notes, counts, buttons), "Notewell + New Note" (medium,
   two tiles), "Quick Note" (small, medium with 4 buttons, Lock Screen). Note data: App sends `widgetJson` (2 s after
-  changes) → Swift `writeWidgetData` → UserDefaults of the App Group (id from Info.plist `ALTAppGroups`, which AltStore
-  writes; default group.com.notewell.desktop) + `WidgetCenter.reloadAllTimelines`. The group entitlement is put on the
-  .ipa by `scripts/ios-app-group.sh` (ad-hoc codesign of the app + widget extension; AltStore keeps it when re-signing);
+  changes) → Swift `writeWidgetData` → UserDefaults of the App Group (id from Info.plist `ALTAppGroups`) +
+  `WidgetCenter.reloadAllTimelines`. Entitlement + group name are set by add-ios-widgets.rb;
   without it the widget shows "Open Notewell…". Untested on a device as of 2026-12-09.
   Modern look (2026-12-21): header with the Notewell mark + round compose button, the Settings accent colour (widgetJson
   `accentLight`/`accentDark` from ACCENTS; Quick/Pair widgets read it too), counts as capsules, pinned = accent bar, large size
@@ -281,7 +270,7 @@ User-facing docs, setup and build steps: **README.md**.
   ShareViewController.swift`, opens the link through the responder chain, calling the application's
   openURL:options:completionHandler: via the ObjC runtime — Xcode 27 REFUSES extensions built with
   APPLICATION_EXTENSION_API_ONLY=NO (that broke build 1.0.41 → fallback without any extension); added by
-  scripts/add-ios-widgets.rb with the widgets; CI falls back to widgets-only, then to no extensions) and, on the computer, a bookmarklet (README) → desktop app:
+  scripts/add-ios-widgets.rb with the widgets) and, on the computer, a bookmarklet (README) → desktop app:
   `tauri-plugin-deep-link` (scheme in tauri.conf.json plugins.deep-link; Windows `register("notewell")` at start,
   link arrives as an argument → single-instance callback / std::env::args; Mac `RunEvent::Opened`). Links wait in
   `links::PendingUrls` (src-tauri/src/links.rs, shared with iOS) until the page calls `pending_urls`.
@@ -321,7 +310,6 @@ User-facing docs, setup and build steps: **README.md**.
     local = no paid account needed; tap opens the note). Notifications on Mac / iPhone / Windows not yet seen on a real device.
   - CSP in tauri.conf.json (desktop + iPhone). New embed providers or outside scripts need a line there (frame-src / connect-src);
     `dangerousDisableAssetCspModification: ["style-src"]` because Tauri's nonces would switch off inline styles (BlockDrag, TipTap).
-  - ios.yml: when the widgets / share extension don't compile the app is still published, but the run turns red.
 - Dragging files in (2026-12-17): Tauri's own drop handler swallowed OS file drops, so the main window has
   `"dragDropEnabled": false` (tauri.conf.json) and the quick note `.disable_drag_drop_handler()` → plain HTML drag and drop:
   on the text = SmartPaste.handleDrop (at that place), elsewhere on the note = EditorPane `onPaneDrop` (at the end, dashed
@@ -359,7 +347,7 @@ User-facing docs, setup and build steps: **README.md**.
   same one as the iPhone app; jobs take turns) since 2026-12-09; Windows stays on GitHub (`windows-latest`). Run workflow
   → mac_runner "github" builds the Mac app on a GitHub Mac instead (those were often busy: cancelled after 15 min
   "not acquired"). The MacBook must be on and awake for a release to finish.
-- Justin uses: Windows PC (desktop app), MacBook, **iPhone Duo** (foldable) with the **native iPhone app** from AltStore
+- Justin uses: Windows PC (desktop app), MacBook, **iPhone Duo** (foldable) with the **native iPhone app**, installed by the MacBook
   (since 2026-12-08; the Safari Home Screen version is no longer used). The iPhone work was developed on branch
   `ios-app` and merged into main on 2026-12-09; iOS builds run on the self-hosted Mac runner, only when started by hand (since 2026-12-28).
 - Desktop: one-row toolbar (font choice removed; text size / align / indent in ⋯ More), "Text size & margins" panel, right-click note menu.
