@@ -95,11 +95,13 @@ async function writePending(list: string[]): Promise<void> {
  */
 let pendingLock: Promise<unknown> = Promise.resolve();
 function changePending(change: (list: string[]) => string[]): Promise<void> {
-  const run = pendingLock.then(async () => {
+  const work = async () => {
     const list = await readPending();
     const next = change(list);
     if (next !== list) await writePending(next);
-  });
+  };
+  // The lock also holds between windows (a note in its own window can add pictures too).
+  const run = pendingLock.then(() => (globalThis.navigator?.locks ? navigator.locks.request("notewell-images-pending", work) : work()));
   pendingLock = run.catch(() => undefined);
   return run;
 }

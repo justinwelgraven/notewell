@@ -29,10 +29,16 @@ const DropboxCodeDialog = lazy(() => import("./components/DropboxCodeDialog"));
 const HistoryDialog = lazy(() => import("./components/HistoryDialog"));
 const ReviewLinks = lazy(() => import("./components/ReviewLinks"));
 const ReminderDialog = lazy(() => import("./components/ReminderDialog"));
+const SettingsDialog = lazy(() => import("./components/SettingsDialog"));
 const FindReferences = lazy(() => import("./components/FindReferences"));
 import { linkedNoteIds, setCurrentNoteForLinks, setNoteLinkSource } from "./editor/NoteLink";
 import { setRaindropNotesSource } from "./lib/raindrop";
-import { getPrefs, setPrefs } from "./lib/prefs";
+import { getPrefs, setPrefs, usePrefs } from "./lib/prefs";
+import TabBar from "./components/TabBar";
+import { savedTabs, useTabs } from "./app/useTabs";
+import { useNoteWindows } from "./app/useNoteWindows";
+import { openNoteWindow } from "./lib/noteWindow";
+import { loadImage } from "./lib/images";
 import { isEmptySearch, matchesSearch, parseSearch } from "./lib/search";
 import { fillContent, fillPlaceholders, TEMPLATES, templatesNotebook, templatesOf } from "./lib/templates";
 import { findSavedPage, samePage, savedPageNote, UNREAD, unreadNotebook } from "./lib/unread";
@@ -59,6 +65,16 @@ function useMediaQuery(query: string): boolean {
   return match;
 }
 
+/** Brings the main window to the front (it may be hidden in the tray). */
+async function showMainWindow() {
+  if (!isTauri) return window.focus();
+  const { getCurrentWindow } = await import("@tauri-apps/api/window");
+  const w = getCurrentWindow();
+  await w.unminimize();
+  await w.show();
+  await w.setFocus();
+}
+
 const TRASH_DAYS = 30;
 const SB_DEFAULT = 240;
 const LIST_DEFAULT = 340;
@@ -66,7 +82,7 @@ const LIST_DEFAULT = 340;
 export default function App() {
   const [data, setData] = useState<AppData | null>(null);
   const [view, setView] = useState<View>({ kind: "all" });
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(() => savedTabs().active);
   const [search, setSearch] = useState("");
   const [sort, setSort] = useState<SortMode>(() => (localStorage.getItem("notewell-sort") as SortMode) || "updated");
   const [focusMode, setFocusMode] = useState(false);
@@ -76,6 +92,8 @@ export default function App() {
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [showShortcuts, setShowShortcuts] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const prefs = usePrefs();
   const [showSwitcher, setShowSwitcher] = useState(false);
   // Screen sizes:
   //  - narrow (< 600 px): phone, or iPhone Duo folded — one screen at a time
@@ -176,15 +194,11 @@ export default function App() {
         });
         bumpRev([note.id]);
       }),
-      listen<string>("quick-note-open", async ({ payload: id }) => {
+      listen<string>("quick-note-open", ({ payload: id }) => {
         setView({ kind: "all" });
         setSearch("");
         setSelectedId(id);
-        const { getCurrentWindow } = await import("@tauri-apps/api/window");
-        const w = getCurrentWindow();
-        await w.unminimize();
-        await w.show();
-        await w.setFocus();
+        void showMainWindow();
       }),
     ];
     return () => offs.forEach((p) => p.then((off) => off()));
@@ -295,9 +309,24 @@ export default function App() {
     else if (isTauri) void import("@tauri-apps/api/core").then(({ invoke }) => invoke("set_reminders", { list })).catch((e) => console.warn("Reminders:", e));
   }, [upcoming, loaded, nativeShell]);
 
+  // ---- Tabs (desktop) ----
+  const tabs = useTabs(data?.notes, selectedId, setSelectedId);
+
   // Keep a valid selection when the list changes.
+  const listKey = JSON.stringify([view, search, noteFilter]);
+  const lastListKey = useRef(listKey);
   useEffect(() => {
     if (!data) return;
+    const otherList = lastListKey.current !== listKey;
+    lastListKey.current = listKey;
+    if (layout === "wide") {
+      const cur = data.notes.find((n) => n.id === selectedId);
+      const ok = !!cur && (cur.trashedAt === null || view.kind === "trash");
+      // The open note stays open when it only left this list (moved, unstarred, …), and while browsing with several tabs.
+      if (ok && (!otherList || tabs.tabs.length > 1)) return;
+      // Moved to the Trash: on to the next tab.
+      if (!ok && selectedId && !otherList && tabs.tabs.length > 1 && tabs.tabs.some((n) => n.id === selectedId)) return tabs.close(selectedId);
+    }
     // iPhone app, note on screen: keep showing it even if it just left this list (unstarred in Shortcuts, …).
     if (nativeShell && nativeColumn.current === "detail" && selectedId && data.notes.some((n) => n.id === selectedId)) return;
     if (!selectedId || !visibleNotes.some((n) => n.id === selectedId)) {
@@ -567,6 +596,7 @@ export default function App() {
       } else if (mod && !e.altKey && key === "f") {
         e.preventDefault();
         setFocusMode(false);
+        setPrefs({ showSidebar: true }); // that's where the search field is
         setTimeout(() => searchRef.current?.focus(), 0);
       } else if (mod && e.shiftKey && key === "u") {
         e.preventDefault();
@@ -580,6 +610,18 @@ export default function App() {
       } else if (mod && (key === "/" || key === "?" || e.code === "Slash" || e.code === "NumpadDivide")) {
         e.preventDefault();
         setShowShortcuts((s) => !s);
+      } else if (mod && !e.shiftKey && !e.altKey && key === ",") {
+        e.preventDefault();
+        setSettingsOpen(true);
+      } else if (e.key === "F9" && layout === "wide") {
+        e.preventDefault();
+        setPrefs({ showSidebar: !getPrefs().showSidebar });
+      } else if (e.ctrlKey && e.key === "Tab" && layout === "wide") {
+        e.preventDefault();
+        tabs.step(e.shiftKey ? -1 : 1);
+      } else if (mod && !e.shiftKey && !e.altKey && key === "w" && layout === "wide" && tabs.tabs.length > 1 && selectedId) {
+        e.preventDefault();
+        tabs.close(selectedId);
       } else if (e.key === "F11") {
         e.preventDefault();
         setFocusMode((f) => !f);
@@ -589,7 +631,7 @@ export default function App() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [createNote, focusMode]);
+  }, [createNote, focusMode, layout, selectedId, tabs]);
 
   // ---- Note list keyboard: arrows, Enter, Delete/Backspace ----
   const listRef = useRef<HTMLDivElement>(null);
@@ -656,7 +698,7 @@ export default function App() {
   // Keep the selected card visible when moving with the keyboard.
   useEffect(() => {
     if (selectedId) document.getElementById(`note-${selectedId}`)?.scrollIntoView({ block: "nearest" });
-  }, [selectedId]);
+  }, [selectedId, !!data]);
 
   const onListKey = (e: React.KeyboardEvent) => {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
@@ -719,6 +761,35 @@ export default function App() {
     setMobilePane, visibleNotes, allTags, reminders, toast, setToast, dbx,
     syncUi, engineRef, createNote, saveToUnread, toggleFlag, trashNote, restoreNote,
     duplicateNote, saveAsTemplate, setReminderFor, setHistoryFor, setReviewOpen, setFindOpen, setDrawerOpen,
+    openSettings: () => setSettingsOpen(true),
+  });
+
+  // ---- Notes in their own window (desktop) ----
+  const openWindow = (id: string) => {
+    window.dispatchEvent(new Event("notewell:flush-editor"));
+    openNoteWindow(id, data?.notes.find((n) => n.id === id)?.title ?? "").catch((e) => setToast({ text: `Couldn't open the window: ${String(e).slice(0, 120)}` }));
+  };
+  useNoteWindows({
+    data, allTags, history: !!dbx.connected, updateNote, bumpRev,
+    onAction: (id, a) => {
+      if (a.kind === "star") toggleFlag(id, "starred");
+      else if (a.kind === "pin") toggleFlag(id, "pinned");
+      else if (a.kind === "trash") trashNote(id);
+      else if (a.kind === "restore") restoreNote(id);
+      else if (a.kind === "duplicate") duplicateNote(id);
+      else if (a.kind === "template") saveAsTemplate(id);
+      else if (a.kind === "delete") setData((d) => d && removeNotes(d, [id]));
+      else if (a.kind === "remind") setReminder(id, a.at);
+      else if (a.kind === "picture") void loadImage(a.id).catch(() => {});
+      else if (a.kind === "tag") {
+        setSearch("");
+        setView({ kind: "tag", tag: a.tag });
+        void showMainWindow();
+      } else if (a.kind === "open") {
+        openNote(a.id);
+        void showMainWindow();
+      }
+    },
   });
 
   if (loadError) {
@@ -741,7 +812,7 @@ export default function App() {
             : { title: nbName(view.id), icon: "notebook" };
 
   // Phone: one screen at a time (list or note); the sidebar slides in as a drawer.
-  const showSidebar = compact ? drawerOpen : !focusMode;
+  const showSidebar = compact ? drawerOpen : !focusMode && prefs.showSidebar;
   const showList = !nativeShell && (narrow || !focusMode);
   const showEditor = !narrow || mobilePane === "editor";
   const layoutClass = (narrow ? " is-compact is-phone" : medium ? " is-compact is-tablet" : "") + (showRail ? " has-rail" : "");
@@ -805,10 +876,14 @@ export default function App() {
           width={compact ? undefined : sbWidth}
           onQuickNote={isTauri ? openQuickNote : undefined}
           sync={syncUi}
-          backup={backupUi}
+          onSettings={() => {
+            setDrawerOpen(false);
+            setSettingsOpen(true);
+          }}
+          onHide={compact ? undefined : () => setPrefs({ showSidebar: false })}
         />
       )}
-      {!focusMode && !compact && (
+      {showSidebar && !compact && (
         <Resizer label="Resize sidebar" width={sbWidth} min={180} max={420} defaultWidth={SB_DEFAULT} onChange={setSbWidth} />
       )}
       {showList && (
@@ -824,6 +899,11 @@ export default function App() {
           onNewNote={compact && !showRail ? createNote : undefined}
           onSearch={compact ? setSearch : undefined}
           touch={compact}
+          grouped={!compact && prefs.groupNotes && view.kind !== "reminders"}
+          onNew={compact ? undefined : createNote}
+          onOpenTab={layout === "wide" ? tabs.openInTab : undefined}
+          onOpenWindow={compact ? undefined : openWindow}
+          onShowSidebar={!compact && !prefs.showSidebar ? () => setPrefs({ showSidebar: true }) : undefined}
           onNoteMenu={(id, at) => setNoteMenu({ id, at })}
           sync={
             dbx.connected
@@ -833,7 +913,6 @@ export default function App() {
           listRef={listRef}
           onListKey={onListKey}
           title={search ? `Search results` : header.title}
-          icon={search ? "search" : header.icon}
           notes={visibleNotes}
           selectedId={selectedId}
           onSelect={(id) => {
@@ -852,6 +931,21 @@ export default function App() {
       )}
       {!focusMode && !compact && (
         <Resizer label="Resize note list" width={listWidth} min={240} max={640} defaultWidth={LIST_DEFAULT} onChange={setListWidth} />
+      )}
+      <div className="editor-col">
+      {layout === "wide" && !nativeShell && tabs.tabs.length > 0 && (
+        <TabBar
+          tabs={tabs.tabs}
+          activeId={selectedId}
+          onSelect={setSelectedId}
+          onClose={tabs.close}
+          onReorder={tabs.reorder}
+          onOpenWindow={openWindow}
+          onNew={() => {
+            tabs.nextInNewTab();
+            createNote();
+          }}
+        />
       )}
       {!showEditor ? null : selected ? (
         <ErrorBoundary scope="note" resetKey={selected.id}>
@@ -876,7 +970,7 @@ export default function App() {
               const id = selected.id;
               trashNote(id);
               setMobilePane("list");
-              setToast({ text: "Note moved to Trash", undo: () => { restoreNote(id); setSelectedId(id); } });
+              setToast({ text: "Note moved to Trash", undo: () => { restoreNote(id); if (layout === "wide" && tabs.tabs.length > 1) tabs.openInTab(id); else setSelectedId(id); } });
             }}
             onOpenTag={(tag) => {
               setFocusMode(false);
@@ -901,6 +995,7 @@ export default function App() {
           </button>
         </section>
       )}
+      </div>
 
       {sideNote && (
         <ErrorBoundary scope="note" resetKey={sideNote.id}>
@@ -1006,6 +1101,8 @@ export default function App() {
               onMove={(notebookId) => updateNote(n.id, { notebookId })}
               onDuplicate={() => duplicateNote(n.id)}
               onSaveAsTemplate={() => saveAsTemplate(n.id)}
+              onOpenTab={layout === "wide" && n.id !== selectedId ? () => tabs.openInTab(n.id) : undefined}
+              onOpenWindow={compact ? undefined : () => openWindow(n.id)}
               onOpenSide={layout === "wide" && n.id !== selectedId ? () => setSideId(n.id) : undefined}
               onTrash={() => {
                 trashNote(n.id);
@@ -1017,6 +1114,30 @@ export default function App() {
           );
         })()}
       <Suspense fallback={null}>
+      {settingsOpen && (
+        <SettingsDialog
+          onClose={() => setSettingsOpen(false)}
+          wide={!compact}
+          notebooks={[...data.notebooks].sort((a, b) => a.name.localeCompare(b.name))}
+          defaultNotebookId={data.defaultNotebookId}
+          onDefaultNotebook={(id) => setData((d) => d && { ...d, defaultNotebookId: id })}
+          sort={sort}
+          onSort={setSort}
+          onQuickNote={isTauri ? openQuickNote : undefined}
+          sync={syncUi}
+          backup={backupUi}
+          counts={{ notes: data.notes.filter((n) => n.trashedAt === null).length, notebooks: data.notebooks.length, tags: allTags.length }}
+          onCheckUpdate={
+            isTauri
+              ? async () => {
+                  const u = await checkForUpdate(true);
+                  if (u) setUpdate(u);
+                  return u?.version ?? "none";
+                }
+              : undefined
+          }
+        />
+      )}
       {awaitingCode && pendingCodeSignIn() && (
         <DropboxCodeDialog
           url={pendingCodeSignIn()!.url}

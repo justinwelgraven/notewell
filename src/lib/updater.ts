@@ -11,7 +11,8 @@ export interface AvailableUpdate {
   install: () => Promise<void>;
 }
 
-export async function checkForUpdate(): Promise<AvailableUpdate | null> {
+/** `strict`: an error is thrown instead of skipped (the "Check for updates" button). */
+export async function checkForUpdate(strict = false): Promise<AvailableUpdate | null> {
   if (!isTauri) return null;
   try {
     const { check } = await import("@tauri-apps/plugin-updater");
@@ -27,6 +28,7 @@ export async function checkForUpdate(): Promise<AvailableUpdate | null> {
       },
     };
   } catch (e) {
+    if (strict) throw e;
     // No internet, or no release published yet: try again later.
     console.info("Update check skipped:", e);
     return null;

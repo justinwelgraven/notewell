@@ -3,7 +3,9 @@ import { attachmentHit, parseSearch, wordRanges } from "../lib/search";
 import { IMAGE_THUMB_PREFIX, loadImage } from "../lib/images";
 import { PULL_TRIGGER, useEdgeSwipe, useLongPress, usePullToRefresh } from "../lib/gestures";
 import type { Note, NoteFilter, Notebook, SortMode } from "../types";
-import { relativeDate } from "../lib/util";
+import { relativeDate, shortAgo } from "../lib/util";
+import { kbd } from "../lib/keys";
+import { usePrefs } from "../lib/prefs";
 import { Icon } from "./Icon";
 import { Dropdown, MenuItem } from "./Menu";
 
@@ -17,7 +19,6 @@ interface Props {
   now: number;
   inert?: boolean;
   title: string;
-  icon: string;
   notes: Note[];
   selectedId: string | null;
   onSelect: (id: string) => void;
@@ -42,6 +43,15 @@ interface Props {
   /** Phone/unfolded layout: enables touch gestures. */
   touch?: boolean;
   onListKey: (e: React.KeyboardEvent) => void;
+  /** Desktop: Ctrl+click / middle-click opens a note in a new tab, double-click in its own window. */
+  onOpenTab?: (id: string) => void;
+  onOpenWindow?: (id: string) => void;
+  /** Desktop: headings by date. */
+  grouped?: boolean;
+  /** Desktop: "+" in the header. */
+  onNew?: () => void;
+  /** Desktop, sidebar hidden: brings it back. */
+  onShowSidebar?: () => void;
   listRef: React.RefObject<HTMLDivElement | null>;
 }
 
@@ -54,7 +64,7 @@ const SINCE_LABELS: Record<NoteFilter["since"], string> = {
 };
 const NO_FILTER: NoteFilter = { notebookId: null, tag: null, since: "any" };
 
-const SORT_LABELS: Record<SortMode, string> = {
+export const SORT_LABELS: Record<SortMode, string> = {
   updated: "Date updated",
   created: "Date created",
   title: "Title",
@@ -121,12 +131,14 @@ interface CardProps {
   notebook: string | null;
   query: string;
   press: ReturnType<typeof useLongPress>;
-  onPick: (id: string) => void;
+  onPick: (id: string, newTab?: boolean) => void;
+  onOpenWindow?: (id: string) => void;
   now: number;
 }
 
 /** One note in the list. Memoized: typing in a note only redraws that note's card. */
-const NoteCard = memo(function NoteCard({ note: n, selected, isTrash, date, notebook, query, press, onPick, now }: CardProps) {
+const NoteCard = memo(function NoteCard({ note: n, selected, isTrash, date, notebook, query, press, onPick, onOpenWindow, now }: CardProps) {
+  const { showThumbs } = usePrefs();
   const snippet = snippetOf(n.text, query);
   // Found in a picture, PDF or recording (not in the text itself): show where, with the words marked.
   const found = query ? attachmentHit(n, parseSearch(query).words) : null;
@@ -137,16 +149,20 @@ const NoteCard = memo(function NoteCard({ note: n, selected, isTrash, date, note
       aria-selected={selected}
       className={`nl-card${selected ? " is-selected" : ""}${n.pinned && !isTrash ? " is-pinned" : ""}`}
       {...press.bind(n.id)}
-      onClick={() => {
+      onClick={(e) => {
         if (press.consumeClick()) return; // that tap ended a long-press
-        onPick(n.id);
+        onPick(n.id, e.ctrlKey || e.metaKey);
       }}
+      onMouseDown={(e) => e.button === 1 && e.preventDefault()} // no autoscroll
+      onDoubleClick={onOpenWindow && ((e) => !e.ctrlKey && !e.metaKey && onOpenWindow(n.id))}
+      onAuxClick={(e) => e.button === 1 && onPick(n.id, true)}
     >
       <div className="nl-card-body">
         <div className="nl-card-title">
           {n.pinned && !isTrash && <Icon name="pin" size={12} className="nl-pin" />}
           {n.starred && !isTrash && <Icon name="star" size={12} filled className="nl-star" />}
           <span className="nl-card-title-text"><Marked text={n.title.trim() || "Untitled"} query={query} /></span>
+          <span className="nl-card-when" title={new Date(date).toLocaleString()}>{shortAgo(date)}</span>
         </div>
         {found ? (
           <div className="nl-card-found">
@@ -165,14 +181,14 @@ const NoteCard = memo(function NoteCard({ note: n, selected, isTrash, date, note
               <Icon name="bell" size={11} /> {remindLabel(n.remindAt, now)}
             </span>
           )}
-          <span>{relativeDate(date)}</span>
+          <span className="nl-card-date">{relativeDate(date)}</span>
           {notebook && <span className="nl-card-nb">{notebook}</span>}
           {n.tags.slice(0, 2).map((t) => (
             <span key={t} className="nl-card-tag">{t}</span>
           ))}
         </div>
       </div>
-      {n.thumb && <Thumb src={n.thumb} />}
+      {n.thumb && showThumbs && <Thumb src={n.thumb} />}
     </article>
   );
 });
@@ -199,11 +215,13 @@ export default function NoteList(p: Props) {
   // Stable callbacks, so the memoized cards don't all redraw on every change.
   const latest = useRef(p);
   latest.current = p;
-  const pick = useCallback((id: string) => {
-    latest.current.onSelect(id);
+  const pick = useCallback((id: string, newTab?: boolean) => {
+    if (newTab && latest.current.onOpenTab) latest.current.onOpenTab(id);
+    else latest.current.onSelect(id);
     // Keep keyboard focus on the list, so arrows and Delete work right away.
     latest.current.listRef.current?.focus({ preventScroll: true });
   }, []);
+  const openWindow = useCallback((id: string) => latest.current.onOpenWindow?.(id), []);
   const onNoteMenu = useCallback((id: string, at: { x: number; y: number } | null) => latest.current.onNoteMenu(id, at), []);
   // Swipe in from the left edge opens the sidebar drawer.
   useEdgeSwipe(sectionRef, () => p.onMenu?.(), !!p.touch && !!p.onMenu);
@@ -270,12 +288,17 @@ export default function NoteList(p: Props) {
             </>
           )}
         </Dropdown>
+        {p.onNew && (
+          <button className="nl-tool" onClick={p.onNew} title={`New note (${kbd("Ctrl+N")})`} aria-label="New note">
+            <Icon name="plus" size={18} />
+          </button>
+        )}
       </div>
   );
   // Touch layouts: Apple-style large title, search field, grouped list and a bottom bar.
   const touchList = !!p.touch;
   const groups: { label: string; notes: Note[] }[] = [];
-  if (touchList) {
+  if (touchList || p.grouped) {
     for (const n of p.notes) {
       const label = groupLabel(n, p.sort === "created" ? n.createdAt : n.updatedAt, p.now, p.sort, p.isTrash);
       const last = groups[groups.length - 1];
@@ -294,6 +317,7 @@ export default function NoteList(p: Props) {
       query={p.search.trim().toLowerCase()}
       press={press}
       onPick={pick}
+      onOpenWindow={p.onOpenWindow ? openWindow : undefined}
       now={p.now}
     />
   );
@@ -335,24 +359,13 @@ export default function NoteList(p: Props) {
         ) : (
           <>
         <div className="nl-title">
-          {p.onMenu && (
-            <button className="nl-menu" onClick={p.onMenu} title="Menu" aria-label="Open menu">
-              <Icon name="menu" size={22} />
+          {p.onShowSidebar && (
+            <button className="nl-tool nl-show-sidebar" onClick={p.onShowSidebar} title="Show sidebar (F9)" aria-label="Show sidebar">
+              <Icon name="sidebar" size={17} />
             </button>
           )}
-          <Icon name={p.icon} size={22} />
           <h1>{p.title}</h1>
-        </div>
-        <div className="nl-subbar">
-          <span className="nl-count">
-            {p.notes.length} {p.notes.length === 1 ? "note" : "notes"}
-            {p.touch && p.sync && (
-              <button className={`nl-sync nl-sync-${p.sync.state}`} onClick={p.sync.onSync} title="Sync now">
-                <Icon name={p.sync.state === "offline" || p.sync.state === "error" ? "cloudOff" : "cloud"} size={13} />
-                {p.sync.label}
-              </button>
-            )}
-          </span>
+          <span className="nl-count">{p.notes.length}</span>
           {tools}
         </div>
           </>
@@ -380,7 +393,7 @@ export default function NoteList(p: Props) {
       </header>
 
       <div
-        className="nl-items"
+        className={`nl-items${!touchList && (p.showNotebook || p.notes.some((n) => n.remindAt != null)) ? " has-meta" : ""}`}
         ref={p.listRef}
         tabIndex={0}
         role="listbox"
@@ -415,9 +428,9 @@ export default function NoteList(p: Props) {
             )}
           </div>
         )}
-        {touchList
+        {touchList || p.grouped
           ? groups.map((g) => (
-              <div key={g.label} className="nl-section">
+              <div key={g.notes[0].id} className="nl-section">
                 <div className="nl-group-label">{g.label}</div>
                 <div className="nl-group">{g.notes.map(card)}</div>
               </div>

@@ -19,7 +19,7 @@ import SearchMatchBar from "./SearchMatchBar";
 import { parseSearch } from "../lib/search";
 import { completedHashtags, mergeTags } from "../editor/Hashtags";
 import Toolbar from "./Toolbar";
-import MarginControl from "./MarginControl";
+import { TextSizeMenu } from "./MarginControl";
 import KeyboardBar from "./KeyboardBar";
 import { useEdgeSwipe } from "../lib/gestures";
 import { imageFiles } from "../lib/images";
@@ -51,7 +51,8 @@ interface Props {
   onDuplicate: () => void;
   onSaveAsTemplate: () => void;
   focusMode: boolean;
-  onToggleFocus: () => void;
+  /** Not in a window of its own (NoteWindow). */
+  onToggleFocus?: () => void;
   saveState: "saved" | "saving" | "error";
   onOpenTag: (tag: string) => void;
   /** Phone: back to the note list. */
@@ -77,6 +78,9 @@ interface Props {
   touchUi?: boolean;
 }
 
+/** Desktop: where each note was scrolled to, so switching tabs comes back to the same place (this session). */
+const scrolledTo = new Map<string, number>();
+
 export default function EditorPane(p: Props) {
   const { note } = p;
   const trashed = note.trashedAt !== null;
@@ -87,6 +91,19 @@ export default function EditorPane(p: Props) {
   // Phone: swipe in from the left edge to go back to the list.
   const paneRef = useRef<HTMLElement>(null);
   useEdgeSwipe(paneRef, () => p.onBack?.(), !!p.onBack && !dialog, true);
+  useEffect(() => {
+    const top = scrolledTo.get(note.id);
+    const el = paneRef.current?.querySelector(".ep-scroll");
+    if (!top || !el || p.touchUi || parseSearch(p.search ?? "").words.length) return;
+    // Once the text is laid out (and again after cards / pictures had a moment), unless you scrolled already.
+    const go = () => (el.scrollTop = top);
+    const a = requestAnimationFrame(go);
+    const b = setTimeout(() => el.scrollTop < top && el.scrollTop >= el.scrollHeight - el.clientHeight - 200 && go(), 150);
+    return () => {
+      cancelAnimationFrame(a);
+      clearTimeout(b);
+    };
+  }, []);
   const tagsRef = useRef(note.tags);
   tagsRef.current = note.tags;
   const tagInputRef = useRef<HTMLInputElement>(null);
@@ -574,18 +591,13 @@ export default function EditorPane(p: Props) {
               <Icon name="chevronLeft" size={22} />
               <span>Notes</span>
             </button>
-          ) : (
-            <button className="ep-icon-btn" title={p.focusMode ? "Exit focus mode (F11)" : "Expand note (F11)"} onClick={p.onToggleFocus}>
-              <Icon name={p.focusMode ? "collapse" : "expand"} size={16} />
-            </button>
-          )}
+          ) : null}
           {!touch && notebookPicker("ep-notebook")}
         </div>
         <div className="ep-topbar-right">
           <span className={`ep-save ep-save-${p.saveState}`}>
             {p.saveState === "saving" ? "Saving…" : p.saveState === "error" ? "Couldn't save" : "All changes saved"}
           </span>
-          <MarginControl />
           {!p.onCloseSide && <button
             className={`ep-icon-btn ep-outline-btn${showOutline ? " is-on" : ""}`}
             title={`${showOutline ? "Hide" : "Show"} outline (${kbd("Ctrl+Shift+U")})`}
@@ -670,6 +682,7 @@ export default function EditorPane(p: Props) {
                   {p.onHistory && (
                     <MenuItem onSelect={() => { close(); flush(); p.onHistory!(); }}>Version history…</MenuItem>
                   )}
+                  {!touch && <TextSizeMenu />}
                   <div className="menu-sep" />
                   <div className="menu-info">
                     Created {fullDate(note.createdAt)}
@@ -682,6 +695,12 @@ export default function EditorPane(p: Props) {
               )
             }
           </Dropdown>
+          {/* Last in the bar, so it's in the same place with and without the other columns. */}
+          {!p.onCloseSide && !p.onBack && p.onToggleFocus && (
+            <button className="ep-icon-btn" title={p.focusMode ? "Exit focus mode (F11)" : "Expand note (F11)"} onClick={p.onToggleFocus}>
+              <Icon name={p.focusMode ? "collapse" : "expand"} size={16} />
+            </button>
+          )}
         </div>
       </div>
 
@@ -735,7 +754,12 @@ export default function EditorPane(p: Props) {
 
       <div className="ep-main">
         {editor && parseSearch(p.search ?? "").words.length > 0 && <SearchMatchBar editor={editor} />}
-      <div className="ep-scroll" onClick={handleBodyClick} onMouseDown={handlePageMouseDown}>
+      <div
+        className="ep-scroll"
+        onScroll={touch ? undefined : (e) => scrolledTo.set(note.id, e.currentTarget.scrollTop)}
+        onClick={handleBodyClick}
+        onMouseDown={handlePageMouseDown}
+      >
         <div className="ep-doc">
           <textarea
             ref={titleRef}

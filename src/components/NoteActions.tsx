@@ -17,6 +17,9 @@ interface Props {
   onSaveAsTemplate: () => void;
   /** Desktop, wide window: show this note next to the open one. */
   onOpenSide?: () => void;
+  /** Desktop: this note in a new tab / a window of its own. */
+  onOpenTab?: () => void;
+  onOpenWindow?: () => void;
   onTrash: () => void;
   onRestore: () => void;
   onDeleteForever: () => void;
@@ -46,7 +49,7 @@ export default function NoteActions(p: Props) {
 
   // Keep a pointer menu inside the window.
   const style = p.at
-    ? { left: Math.min(p.at.x, window.innerWidth - 260), top: Math.min(p.at.y, window.innerHeight - (moving ? 320 : 280)) }
+    ? { left: Math.min(p.at.x, window.innerWidth - 260), top: Math.min(p.at.y, window.innerHeight - (moving ? 320 : 400)) }
     : undefined;
 
   return (
@@ -73,6 +76,8 @@ export default function NoteActions(p: Props) {
         ) : (
           <>
             {!p.at && row("note", "Open", act(p.onOpen))}
+            {p.onOpenTab && row("plus", "Open in new tab", act(p.onOpenTab))}
+            {p.onOpenWindow && row("external", "Open in its own window", act(p.onOpenWindow))}
             {p.onOpenSide && row("columns", "Open side by side", act(p.onOpenSide))}
             {row("star", p.note.starred ? "Remove from Shortcuts" : "Add to Shortcuts", act(p.onStar))}
             {row("pin", p.note.pinned ? "Unpin from top" : "Pin to top of list", act(p.onPin))}

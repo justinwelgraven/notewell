@@ -58,10 +58,11 @@ interface Ctx {
   setReviewOpen: (open: boolean) => void;
   setFindOpen: (open: boolean) => void;
   setDrawerOpen: (open: boolean) => void;
+  openSettings: () => void;
 }
 
 export function useNativeFrame(ctx: Ctx) {
-  const { data, dataRef, setData, view, setView, selectedId, setSelectedId, search, setSearch, sort, now, nativeShell, setNativeShell, nativeOpen, setMobilePane, visibleNotes, allTags, reminders, toast, setToast, dbx, syncUi, engineRef, createNote, saveToUnread, toggleFlag, trashNote, restoreNote, duplicateNote, saveAsTemplate, setReminderFor, setHistoryFor, setReviewOpen, setFindOpen, setDrawerOpen } = ctx;
+  const { data, dataRef, setData, view, setView, selectedId, setSelectedId, search, setSearch, sort, now, nativeShell, setNativeShell, nativeOpen, setMobilePane, visibleNotes, allTags, reminders, toast, setToast, dbx, syncUi, engineRef, createNote, saveToUnread, toggleFlag, trashNote, restoreNote, duplicateNote, saveAsTemplate, setReminderFor, setHistoryFor, setReviewOpen, setFindOpen, setDrawerOpen, openSettings } = ctx;
   // ---- iPhone app: native frame (src/lib/nativeShell.ts, src-tauri/native-ios) ----
   const nativeAction = useRef<(a: NativeAction) => void>(() => {});
   useEffect(() => {
@@ -391,7 +392,7 @@ export function useNativeFrame(ctx: Ctx) {
         engineRef.current?.syncNow();
         break;
       case "settings":
-        setDrawerOpen(true);
+        openSettings();
         break;
       case "column":
         nativeColumn.current = a.text === "detail" ? "detail" : "list";

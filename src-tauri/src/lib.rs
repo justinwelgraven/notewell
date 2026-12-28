@@ -310,6 +310,34 @@ fn show_quick_note(app: &AppHandle) {
     }
 }
 
+/// Opens a note in a window of its own (double-click in the note list), or brings that window forward.
+/// `async` for the same reason as `open_quick_note`. The page finds its note in the window's label ("note-<id>").
+#[cfg(desktop)]
+#[tauri::command]
+async fn open_note_window(app: AppHandle, id: String, title: String) -> Result<(), String> {
+    if id.is_empty() || !id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_') {
+        return Err("bad note id".into());
+    }
+    let label = format!("note-{id}");
+    if let Some(w) = app.get_webview_window(&label) {
+        let _ = w.unminimize();
+        let _ = w.show();
+        let _ = w.set_focus();
+        return Ok(());
+    }
+    let w = WebviewWindowBuilder::new(&app, &label, WebviewUrl::App("index.html".into()))
+        .title(title)
+        .inner_size(780.0, 820.0)
+        .min_inner_size(420.0, 360.0)
+        .accept_first_mouse(true)
+        .disable_drag_drop_handler()
+        .focused(true)
+        .build()
+        .map_err(|e| e.to_string())?;
+    let _ = w.set_focus();
+    Ok(())
+}
+
 #[cfg(desktop)]
 /// Called by a window's page once it has saved, to actually close that window.
 #[tauri::command]
@@ -368,9 +396,30 @@ fn show_main(app: &AppHandle) {
 /// Really quits: the main page saves first, then the app exits.
 fn quit_app(app: &AppHandle) {
     app.state::<Quitting>().0.store(true, Ordering::SeqCst);
-    if app.get_webview_window("quick").is_some() {
-        request_page_close(app, "quick");
+    // The quick note and notes in their own window first: they hand their last changes to the main window.
+    let others: Vec<String> = app.webview_windows().into_keys().filter(|l| l != "main").collect();
+    if !others.is_empty() {
+        for label in &others {
+            request_page_close(app, label);
+        }
+        let app = app.clone();
+        std::thread::spawn(move || {
+            for _ in 0..20 {
+                std::thread::sleep(Duration::from_millis(100));
+                if app.webview_windows().keys().all(|l| l == "main") {
+                    break;
+                }
+            }
+            std::thread::sleep(Duration::from_millis(150)); // the main page takes in what they sent
+            close_main(&app);
+        });
+        return;
     }
+    close_main(app);
+}
+
+#[cfg(desktop)]
+fn close_main(app: &AppHandle) {
     if app.get_webview_window("main").is_some() {
         request_page_close(app, "main");
     } else {
@@ -567,6 +616,7 @@ pub fn run() {
             ocr::ocr_image,
             reminders::set_reminders,
             open_quick_note,
+            open_note_window,
             finish_close,
             quit,
             raindrop::raindrop_connected,

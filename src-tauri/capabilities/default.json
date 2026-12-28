@@ -1,9 +1,9 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Permissions for the main window and the quick note window",
+  "description": "Permissions for the main window, the quick note window and notes in their own window",
   "platforms": ["windows", "macOS", "linux"],
-  "windows": ["main", "quick"],
+  "windows": ["main", "quick", "note-*"],
   "permissions": [
     "core:default",
     "core:window:allow-destroy",
@@ -12,6 +12,7 @@
     "core:window:allow-unminimize",
     "core:window:allow-set-focus",
     "core:window:allow-set-theme",
+    "core:window:allow-set-title",
     "opener:default",
     "opener:allow-reveal-item-in-dir",
     "updater:default",

@@ -5,7 +5,7 @@ import type { AppData } from "../types";
 import { isTauri } from "../lib/storage";
 import { saveFile } from "../lib/storage";
 import { makeBackup, makeMarkdown, restoreBackup } from "../lib/backup";
-import type { BackupUi } from "../components/Sidebar";
+import type { BackupUi } from "./types";
 import type { Dispatch, RefObject, SetStateAction } from "react";
 import type { Toast } from "./types";
 

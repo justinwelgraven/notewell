@@ -15,8 +15,18 @@ const SECTIONS: { title: string; rows: [string, string][] }[] = [
       ["Ctrl+Shift+U", "Show / hide the outline"],
       ["F3 / Shift+F3", "Next / previous search match in the note"],
       ["Ctrl+Shift+T", "Add a tag to this note"],
+      ["Ctrl+,", "Settings"],
+      ["F9", "Show / hide the sidebar"],
       ["F11", "Focus mode (hide sidebar and list)"],
       ["Ctrl+/", "Show this list"],
+    ],
+  },
+  {
+    title: "Tabs",
+    rows: [
+      ["Ctrl+click", "Open a note from the list in a new tab"],
+      ["Ctrl+Tab", "Next tab (with Shift: previous)"],
+      ["Ctrl+W", "Close this tab (or middle-click it)"],
     ],
   },
   {
@@ -79,7 +89,7 @@ const SECTIONS: { title: string; rows: [string, string][] }[] = [
 
 function label(combo: string): string {
   if (combo === "QUICK") return QUICK_NOTE_KEYS;
-  if (!isMac || !/Ctrl|Alt|Shift/.test(combo)) return combo;
+  if (!isMac || combo === "Ctrl+Tab" || !/Ctrl|Alt|Shift/.test(combo)) return combo;
   return combo
     .split(" / ")
     .map((part) => (/^(Ctrl|Alt|Shift)(\+|$)/.test(part) ? kbd(part) : part))
@@ -102,24 +112,31 @@ export default function ShortcutsDialog({ onClose }: { onClose: () => void }) {
             <Icon name="x" size={16} />
           </button>
         </div>
-        <div className="shortcuts-grid">
-          {SECTIONS.map((s) => (
-            <section key={s.title}>
-              <h3>{s.title}</h3>
-              <dl>
-                {s.rows.map(([keys, what]) => (
-                  <div key={keys + what} className="shortcut-row">
-                    <dt>
-                      <kbd>{label(keys)}</kbd>
-                    </dt>
-                    <dd>{what}</dd>
-                  </div>
-                ))}
-              </dl>
-            </section>
-          ))}
-        </div>
+        <ShortcutsList />
       </div>
+    </div>
+  );
+}
+
+/** All shortcuts, also shown in Settings → Shortcuts. */
+export function ShortcutsList() {
+  return (
+    <div className="shortcuts-grid">
+      {SECTIONS.map((s) => (
+        <section key={s.title}>
+          <h3>{s.title}</h3>
+          <dl>
+            {s.rows.map(([keys, what]) => (
+              <div key={keys + what} className="shortcut-row">
+                <dt>
+                  <kbd>{label(keys)}</kbd>
+                </dt>
+                <dd>{what}</dd>
+              </div>
+            ))}
+          </dl>
+        </section>
+      ))}
     </div>
   );
 }

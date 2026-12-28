@@ -24,6 +24,14 @@ export interface Prefs {
   checkedToBottom: boolean;
   /** Desktop: the outline (headings) panel beside the note. */
   showOutline: boolean;
+  /** Desktop: the sidebar (F9). */
+  showSidebar: boolean;
+  /** Desktop note list: headings like Today / Yesterday / Previous 7 days. */
+  groupNotes: boolean;
+  /** Note list: a small picture on each card. */
+  showThumbs: boolean;
+  /** Desktop: open the tabs from last time at the start. */
+  reopenTabs: boolean;
 }
 
 export const NOTE_FONT = { min: 12, max: 24, default: 16 };
@@ -37,7 +45,7 @@ export const MARGIN_PRESETS: [string, number][] = [
 ];
 
 const KEY = "notewell-prefs";
-const DEFAULTS: Prefs = { theme: "system", accent: "teal", waCopy: true, noteMargin: NOTE_MARGIN.default, noteFontSize: NOTE_FONT.default, checkedToBottom: false, showOutline: false };
+const DEFAULTS: Prefs = { theme: "system", accent: "teal", waCopy: true, noteMargin: NOTE_MARGIN.default, noteFontSize: NOTE_FONT.default, checkedToBottom: false, showOutline: false, showSidebar: true, groupNotes: true, showThumbs: true, reopenTabs: true };
 
 function load(): Prefs {
   try {

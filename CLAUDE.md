@@ -16,7 +16,7 @@ User-facing docs, setup and build steps: **README.md**.
   phone (one pane: width < 600, or touch + landscape + width < 900 = iPhone Duo folded sideways) · tablet (list + note,
   sidebar drawer, icon rail when ≥ 820 wide: iPhone Duo unfolded, iPad) · wide (three columns, ≥ 1100).
   CSS classes `.is-compact`, `.is-phone`, `.is-tablet`, `.has-rail` in `styles.css`.
-- `src/components/` — Sidebar, NoteList, EditorPane, Toolbar, KeyboardBar (formatting above the iPhone keyboard), NoteActions (long-press / right-click menu), Rail (unfolded-sideways icon column), MarginControl (desktop text size & margins), QuickNote (Ctrl+Alt+N window), ShortcutsDialog, Menu (dropdowns/dialogs), Resizer
+- `src/components/` — Sidebar, NoteList, EditorPane, Toolbar, KeyboardBar (formatting above the iPhone keyboard), NoteActions (long-press / right-click menu), Rail (unfolded-sideways icon column), MarginControl (`TextSizeMenu`: text size & margins in the note's ⋯ menu), SettingsDialog, TabBar, NoteWindow, QuickNote (Ctrl+Alt+N window), ShortcutsDialog, Menu (dropdowns/dialogs), Resizer
 - `src/editor/` — LinkPreview + Embed nodes, SmartPaste (URL → card/player), Hashtags (#tag → tag), Shortcuts (Evernote keys), clipboardText (WhatsApp-friendly plain text on copy)
 - `src/sync/` — Dropbox sync: `merge.ts` (pure rules, see tests idea below), `engine.ts` (pull/push/longpoll queue), `dropbox.ts` (API: native via Tauri commands, or fetch on web)
 - `src/lib/gestures.ts` — edge-swipe (back / drawer), pull-to-sync, long-press; `src/lib/viewport.ts` — iPhone visible-area sizing; `src/lib/webUpdate.ts` — web update notice
@@ -44,7 +44,7 @@ User-facing docs, setup and build steps: **README.md**.
 - Sync downloads/uploads 6 at a time (`pool` in engine.ts). Version history = Dropbox `files/list_revisions` + download `rev:<rev>`.
 - Web link previews: Microlink API (desktop fetches pages natively). No preview (limit / blocked / offline) → simple card from
   the URL (`basicMeta`, status "basic"), retried for a full preview once per session.
-- Tests: `npm test` (Vitest) — `lib/dates.test.ts`, `lib/search.test.ts`, `lib/findRefs.test.ts`, `lib/organize.test.ts`, `lib/reviewScan.test.ts`, `lib/reviewTags.test.ts`, `lib/reviewedNotes.test.ts`, `lib/unread.test.ts`, `lib/emoji.test.ts`, `lib/recognize.test.ts`, `sync/merge.test.ts`, `sync/engine.test.ts` (engine + picture store against a fake Dropbox / IndexedDB).
+- Tests: `npm test` (Vitest) — `lib/dates.test.ts`, `lib/search.test.ts`, `lib/findRefs.test.ts`, `lib/organize.test.ts`, `lib/reviewScan.test.ts`, `lib/reviewTags.test.ts`, `lib/reviewedNotes.test.ts`, `lib/unread.test.ts`, `lib/emoji.test.ts`, `lib/recognize.test.ts`, `lib/tabs.test.ts`, `sync/merge.test.ts`, `sync/engine.test.ts` (engine + picture store against a fake Dropbox / IndexedDB).
   Both GitHub workflows run them before releasing/publishing.
 - Tags/stacks: `src/lib/organize.ts`. Renaming/deleting a tag also rewrites `#tag` in note text (else Hashtags re-adds it).
   Notebook `stack` is synced through notebooks.json (the notebooks merge signature includes it).
@@ -317,6 +317,20 @@ User-facing docs, setup and build steps: **README.md**.
   `"dragDropEnabled": false` (tauri.conf.json) and the quick note `.disable_drag_drop_handler()` → plain HTML drag and drop:
   on the text = SmartPaste.handleDrop (at that place), elsewhere on the note = EditorPane `onPaneDrop` (at the end, dashed
   outline while over); main.tsx prevents a file dropped outside a note from opening in the window.
+
+- **Desktop round of 2026-12-28 (Justin, after Apple Notes / Harbor / Evernote):**
+  - Note list = separate cards (`--cards-bg` / `--card-bg`), selected one outlined, date headings (pref `groupNotes`, not in Reminders),
+    time next to the title, "+" in the header. The notebook/reminder line shows for the whole list or not at all (`has-meta`), so cards keep one height.
+  - Tabs (layout "wide"): `lib/tabs.ts` (pure rules, tested), `app/useTabs.ts`, `components/TabBar.tsx`. The active tab IS `selectedId`: picking a note
+    replaces the active tab's note (or goes to its tab); `openInTab` adds one (Ctrl/⌘+click, middle-click, right-click menu, "+"). Ctrl+Tab, Ctrl+W.
+    With 2+ tabs, switching notebook / searching keeps the open note. Saved in localStorage `notewell-tabs` (pref `reopenTabs`). Scroll place per note: `scrolledTo` in EditorPane.
+  - Note in its own window (double-click in the list or on a tab): `lib/noteWindow.ts` (messages), `app/useNoteWindows.ts` (main side), `components/NoteWindow.tsx`;
+    Rust `open_note_window`, label `note-<id>`, capability "note-*". It never saves: patches go to the main window with a `seq`, which echoes the note back;
+    the window ignores echoes older than its own last change. Quit closes these windows before the main one. In a browser it runs over a BroadcastChannel (`?note=<id>`), which is how it's tested.
+  - Settings = `components/SettingsDialog.tsx` (window with sections; Ctrl+, or the top-left button; full screen on phones; also opened by the iPhone app's Settings sheet). New settings go there, as `Switch` / `Row`.
+  - Sidebar can be hidden (F9, pref `showSidebar`; Ctrl+F brings it back). Its text is 1px smaller on desktop. Find references / Review links sit above Trash. The "N" icon follows the accent.
+  - Expand button = last in the note's top bar, tabs stay visible in focus mode, so it never moves. "Text size & margins" is in the note's ⋯ menu (`TextSizeMenu`).
+  - Don't write `useEffect(() => el.scrollTo(…))`: newer Chromium returns a promise there and React crashes on cleanup.
 
 ## Releasing
 - Git repo lives on the Windows PC only (`.git` is Dropbox-ignored). Commit + `git push` to `main` = release:

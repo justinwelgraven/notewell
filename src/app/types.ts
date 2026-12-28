@@ -33,3 +33,12 @@ export interface SyncUi {
   disconnect: () => void;
   syncNow: () => void;
 }
+
+/** Backup and export (Settings → Backup & export). */
+export interface BackupUi {
+  exportBackup: () => void;
+  exportMarkdown: () => void;
+  restore: (file: File) => void;
+  /** Desktop: opens the folder with the automatic daily backups. */
+  showDailyBackups?: () => void;
+}

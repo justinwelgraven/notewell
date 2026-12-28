@@ -1,14 +1,12 @@
-import { useRef, useState } from "react";
+import { useState } from "react";
 import type { AppData, Note, View } from "../types";
-import { isMac, kbd, QUICK_NOTE_KEYS } from "../lib/keys";
+import { kbd, QUICK_NOTE_KEYS } from "../lib/keys";
 import { Icon } from "./Icon";
 import { Dropdown, MenuItem } from "./Menu";
-import { ACCENTS, isDark, setPrefs, usePrefs, type Theme } from "../lib/prefs";
-import { quitApp } from "../lib/storage";
+import { isDark, setPrefs, usePrefs } from "../lib/prefs";
 import { relativeDate } from "../lib/util";
-import ScreenInfo from "./ScreenInfo";
 import type { SyncUi } from "../app/types";
-import { connectRaindrop, disconnectRaindrop, useRaindropConnected } from "../lib/raindrop";
+import { useRaindropConnected } from "../lib/raindrop";
 
 interface Props {
   data: AppData;
@@ -41,14 +39,10 @@ interface Props {
   width?: number;
   onQuickNote?: () => void;
   sync?: SyncUi;
-  backup: BackupUi;
+  onSettings: () => void;
+  /** Desktop: hides the sidebar. */
+  onHide?: () => void;
 }
-
-const THEMES: { value: Theme; label: string; colors: [string, string] }[] = [
-  { value: "light", label: "Light", colors: ["#eeefee", "#ffffff"] },
-  { value: "dark", label: "Dark", colors: ["#262629", "#151517"] },
-  { value: "system", label: "System", colors: ["#eeefee", "linear-gradient(135deg, #ffffff 50%, #151517 50%)"] },
-];
 
 export function syncLabel(sync: SyncUi): string {
   if (!sync.dropbox.connected) return "Not syncing";
@@ -57,301 +51,6 @@ export function syncLabel(sync: SyncUi): string {
   if (s.state === "offline") return "Offline · will sync later";
   if (s.state === "error") return "Sync problem";
   return s.lastSync ? `Synced ${relativeDate(s.lastSync).toLowerCase()}` : "Synced";
-}
-
-function DropboxSection({ sync }: { sync: SyncUi }) {
-  const [key, setKey] = useState(sync.dropbox.app_key ?? localStorage.getItem("notewell-dbx-key") ?? "");
-  const [code, setCode] = useState("");
-  const { dropbox, status } = sync;
-  if (dropbox.connected) {
-    return (
-      <div className="dbx">
-        <div className="dbx-row">
-          <Icon name="cloud" size={16} />
-          <div className="dbx-text">
-            <strong>Dropbox connected</strong>
-            <small>{dropbox.account ?? ""}</small>
-            <small className={status?.state === "error" ? "dbx-err" : ""}>
-              {status?.state === "error" ? status.message : syncLabel(sync)}
-            </small>
-          </div>
-        </div>
-        <div className="dbx-actions">
-          {status?.state === "error" && /reconnect/i.test(status.message ?? "") ? (
-            <button className="btn btn-primary btn-sm" onClick={sync.disconnect}>Reconnect</button>
-          ) : (
-            <button className="btn btn-secondary btn-sm" onClick={sync.syncNow}>
-              <Icon name="refresh" size={13} /> Sync now
-            </button>
-          )}
-          <button className="btn btn-secondary btn-sm" onClick={sync.disconnect}>Disconnect</button>
-        </div>
-      </div>
-    );
-  }
-  if (sync.awaitingCode) {
-    return (
-      <div className="dbx">
-        <div className="dbx-text">
-          <strong>Almost there</strong>
-          <small>Use the <b>Connect Dropbox</b> window: tap <b>Open Dropbox</b>, tap <b>Allow</b>, copy the code and paste it there (or here).</small>
-        </div>
-        <input
-          className="modal-input dbx-input"
-          placeholder="Paste the code from Dropbox"
-          value={code}
-          autoComplete="off"
-          autoCapitalize="off"
-          spellCheck={false}
-          onChange={(e) => setCode(e.target.value)}
-          onKeyDown={(e) => e.stopPropagation()}
-        />
-        {sync.error && <small className="dbx-err">{sync.error}</small>}
-        <button className="btn btn-primary btn-sm" disabled={!code.trim() || sync.connecting} onClick={() => sync.submitCode(code)}>
-          {sync.connecting ? "Connecting…" : "Finish connecting"}
-        </button>
-        <button className="btn btn-secondary btn-sm" onClick={() => sync.connect(key)}>Open Dropbox again</button>
-      </div>
-    );
-  }
-  return (
-    <div className="dbx">
-      <div className="dbx-text">
-        <small>Sync notes between your devices through your own Dropbox. Paste your Dropbox App key (see README for the 2-minute setup).</small>
-      </div>
-      <input
-        className="modal-input dbx-input"
-        placeholder="Dropbox App key"
-        value={key}
-        spellCheck={false}
-        onChange={(e) => setKey(e.target.value)}
-        onKeyDown={(e) => e.stopPropagation()}
-      />
-      {sync.error && <small className="dbx-err">{sync.error}</small>}
-      <button
-        className="btn btn-primary btn-sm"
-        disabled={!key.trim() || sync.connecting}
-        onClick={() => {
-          localStorage.setItem("notewell-dbx-key", key.trim());
-          sync.connect(key);
-        }}
-      >
-        <Icon name="cloud" size={14} /> {sync.connecting ? "Waiting for Dropbox in your browser…" : "Connect Dropbox"}
-      </button>
-    </div>
-  );
-}
-
-function RaindropSection() {
-  const connected = useRaindropConnected();
-  const [token, setToken] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [account, setAccount] = useState<string | null>(null);
-  if (connected) {
-    return (
-      <div className="dbx">
-        <div className="dbx-row">
-          <Icon name="link" size={16} />
-          <div className="dbx-text">
-            <strong>Raindrop.io connected</strong>
-            {account && <small>{account}</small>}
-            <small>Type [[ in a note to link a saved link.</small>
-          </div>
-        </div>
-        <div className="dbx-actions">
-          <button className="btn btn-secondary btn-sm" onClick={() => disconnectRaindrop()}>Disconnect</button>
-        </div>
-      </div>
-    );
-  }
-  return (
-    <div className="dbx">
-      <div className="dbx-text">
-        <small>
-          Link your Raindrop.io bookmarks in notes. In Raindrop.io open Settings → Integrations, create an app, then
-          copy its <b>Test token</b> and paste it here.
-        </small>
-      </div>
-      <input
-        className="modal-input dbx-input"
-        placeholder="Raindrop.io test token"
-        value={token}
-        autoComplete="off"
-        autoCapitalize="off"
-        spellCheck={false}
-        onChange={(e) => setToken(e.target.value)}
-        onKeyDown={(e) => e.stopPropagation()}
-      />
-      {error && <small className="dbx-err">{error}</small>}
-      <button
-        className="btn btn-primary btn-sm"
-        disabled={!token.trim() || busy}
-        onClick={async () => {
-          setBusy(true);
-          setError(null);
-          try {
-            setAccount(await connectRaindrop(token));
-            setToken("");
-          } catch (e) {
-            setError(e instanceof Error ? e.message : String(e));
-          } finally {
-            setBusy(false);
-          }
-        }}
-      >
-        <Icon name="link" size={14} /> {busy ? "Checking…" : "Connect Raindrop.io"}
-      </button>
-    </div>
-  );
-}
-
-export interface BackupUi {
-  exportBackup: () => void;
-  exportMarkdown: () => void;
-  restore: (file: File) => void;
-  /** Desktop: opens the folder with the automatic daily backups. */
-  showDailyBackups?: () => void;
-}
-
-function BackupSection({ backup }: { backup: BackupUi }) {
-  const fileRef = useRef<HTMLInputElement>(null);
-  return (
-    <>
-      <div className="menu-heading">Backup &amp; export</div>
-      <MenuItem onSelect={backup.exportBackup}>
-        <span className="menu-check"><Icon name="download" size={14} /></span>
-        <span className="menu-toggle">
-          Back up all notes
-          <small>One file with every note and picture</small>
-        </span>
-      </MenuItem>
-      <MenuItem onSelect={backup.exportMarkdown}>
-        <span className="menu-check"><Icon name="note" size={14} /></span>
-        <span className="menu-toggle">
-          Export as text (Markdown)
-          <small>Readable in any app</small>
-        </span>
-      </MenuItem>
-      {backup.showDailyBackups && (
-        <MenuItem onSelect={backup.showDailyBackups}>
-          <span className="menu-check"><Icon name="history" size={14} /></span>
-          <span className="menu-toggle">
-            Show daily backups
-            <small>Automatic copy of your notes each day, last 14 days</small>
-          </span>
-        </MenuItem>
-      )}
-      <MenuItem onSelect={() => fileRef.current?.click()}>
-        <span className="menu-check"><Icon name="upload" size={14} /></span>
-        <span className="menu-toggle">
-          Restore from backup…
-          <small>Adds missing notes; never deletes any</small>
-        </span>
-      </MenuItem>
-      <input
-        ref={fileRef}
-        type="file"
-        accept=".json,application/json"
-        hidden
-        onChange={(e) => {
-          const f = e.target.files?.[0];
-          e.target.value = "";
-          if (f) backup.restore(f);
-        }}
-      />
-    </>
-  );
-}
-
-function SettingsPanel({ onQuickNote, sync, backup }: { onQuickNote?: () => void; sync?: SyncUi; backup: BackupUi }) {
-  const prefs = usePrefs();
-  return (
-    <div className="settings-panel">
-      {sync && (
-        <>
-          <div className="menu-heading">Sync</div>
-          <DropboxSection sync={sync} />
-          <div className="menu-sep" />
-        </>
-      )}
-      <div className="menu-heading">Saved links</div>
-      <RaindropSection />
-      <div className="menu-sep" />
-      <div className="menu-heading">Theme</div>
-      <div className="theme-seg">
-        {THEMES.map((t) => (
-          <button
-            key={t.value}
-            className={prefs.theme === t.value ? "is-active" : ""}
-            onClick={() => setPrefs({ theme: t.value })}
-          >
-            <span className="theme-swatch">
-              <i style={{ background: t.colors[0], flex: "0 0 30%" }} />
-              <i style={{ background: t.colors[1] }} />
-            </span>
-            {t.label}
-          </button>
-        ))}
-      </div>
-      <div className="menu-heading">Accent colour</div>
-      <div className="accent-seg">
-        {ACCENTS.map((a) => (
-          <button
-            key={a.value}
-            className={prefs.accent === a.value ? "is-active" : ""}
-            onClick={() => setPrefs({ accent: a.value })}
-            title={`${a.label} accent`}
-          >
-            <span className="accent-swatch">
-              <i style={{ background: a.light }} />
-              <i style={{ background: a.dark }} />
-            </span>
-            {a.label}
-          </button>
-        ))}
-      </div>
-      <div className="menu-sep" />
-      <BackupSection backup={backup} />
-      <div className="menu-sep" />
-      <MenuItem onSelect={() => window.dispatchEvent(new Event("notewell:shortcuts"))} shortcut={kbd("Ctrl+/")}>
-        <span className="menu-check"><Icon name="more" size={14} /></span> Keyboard shortcuts
-      </MenuItem>
-      <div className="menu-sep" />
-      <div className="menu-heading">Checklists</div>
-      <MenuItem onSelect={() => setPrefs({ checkedToBottom: !prefs.checkedToBottom })}>
-        <span className="menu-check">{prefs.checkedToBottom && <Icon name="check" size={14} />}</span>
-        <span className="menu-toggle">
-          Move ticked items to the bottom
-          <small>Unticking puts an item back where it was</small>
-        </span>
-      </MenuItem>
-      <div className="menu-sep" />
-      <div className="menu-heading">Copying</div>
-      <MenuItem onSelect={() => setPrefs({ waCopy: !prefs.waCopy })}>
-        <span className="menu-check">{prefs.waCopy && <Icon name="check" size={14} />}</span>
-        <span className="menu-toggle">
-          WhatsApp-style formatting
-          <small>Pastes *bold*, _italic_ and lists into chat apps</small>
-        </span>
-      </MenuItem>
-      {onQuickNote && (
-        <>
-          <div className="menu-sep" />
-          <MenuItem onSelect={onQuickNote} shortcut={QUICK_NOTE_KEYS}>
-            <span className="menu-check"><Icon name="pencil" size={14} /></span> Quick note window
-          </MenuItem>
-          <div className="menu-sep" />
-          <div className="menu-info menu-wrap">Closing the window keeps Notewell running in the {isMac ? "menu bar" : "system tray"}, so {QUICK_NOTE_KEYS} always works.</div>
-          <MenuItem onSelect={() => quitApp()}>
-            <span className="menu-check"><Icon name="x" size={14} /></span> Quit Notewell
-          </MenuItem>
-        </>
-      )}
-      <div className="menu-sep" />
-      <ScreenInfo />
-    </div>
-  );
 }
 
 export default function Sidebar(p: Props) {
@@ -413,19 +112,16 @@ export default function Sidebar(p: Props) {
   return (
     <aside className="sidebar" style={{ width: p.width }}>
       <div className="sb-account">
-        <Dropdown
-          trigger={
-            <>
-              <span className="sb-avatar">N</span>
-              <span className="sb-account-name">Notewell</span>
-              <Icon name="chevronDown" size={14} />
-            </>
-          }
-          triggerClassName="sb-account-btn"
-          title="Settings"
-        >
-          {() => <SettingsPanel onQuickNote={p.onQuickNote} sync={p.sync} backup={p.backup} />}
-        </Dropdown>
+        <button className="sb-account-btn" onClick={p.onSettings} title={`Settings (${kbd("Ctrl+,")})`}>
+          <span className="sb-avatar">N</span>
+          <span className="sb-account-name">Notewell</span>
+          <Icon name="gear" size={15} />
+        </button>
+        {p.onHide && (
+          <button className="sb-hide" onClick={p.onHide} title="Hide sidebar (F9)" aria-label="Hide sidebar">
+            <Icon name="sidebar" size={17} />
+          </button>
+        )}
       </div>
 
       <div className="sb-search">
@@ -571,6 +267,8 @@ export default function Sidebar(p: Props) {
             ))}
         </div>
 
+        <div className="sb-spacer" />
+
         {/* Saved-link tools (Raindrop.io), apart from the note views */}
         {raindropOn && (
           <div className="sb-tools">
@@ -584,8 +282,6 @@ export default function Sidebar(p: Props) {
             </button>
           </div>
         )}
-
-        <div className="sb-spacer" />
 
         <button className={`sb-item${is({ kind: "trash" }) ? " is-active" : ""}`} onClick={() => p.onView({ kind: "trash" })}>
           <Icon name="trash" size={18} />

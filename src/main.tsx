@@ -2,6 +2,8 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import App from "./App";
 import QuickNote from "./components/QuickNote";
+import NoteWindow from "./components/NoteWindow";
+import { noteWindowId } from "./lib/noteWindow";
 import ErrorBoundary from "./components/ErrorBoundary";
 import { isNativeIOS, isQuickWindow, isTauri } from "./lib/storage";
 import { trackVisibleViewport } from "./lib/viewport";
@@ -29,8 +31,9 @@ for (const type of ["dragover", "drop"] as const) {
   });
 } // desktop: quick tooltips with shortcuts (the Mac app shows none of its own)
 
+const noteWindow = noteWindowId();
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    <ErrorBoundary scope="app">{isQuickWindow() ? <QuickNote /> : <App />}</ErrorBoundary>
+    <ErrorBoundary scope="app">{isQuickWindow() ? <QuickNote /> : noteWindow ? <NoteWindow id={noteWindow} /> : <App />}</ErrorBoundary>
   </StrictMode>,
 );
