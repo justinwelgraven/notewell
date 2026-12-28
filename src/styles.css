@@ -1632,14 +1632,9 @@ html.native-shell .app .ep-scroll { padding-top: calc(6px + env(safe-area-inset-
 .app:not(.is-compact) .nl-items:focus .nl-card.is-selected { box-shadow: 0 0 0 1px var(--green), 0 0 0 4px var(--focus-ring); }
 .app:not(.is-compact) .nl-card-title-text { flex: 0 1 auto; }
 .nl-card-when { display: none; }
-.app:not(.is-compact) .nl-card-when { display: block; margin-left: auto; padding-left: 8px; flex-shrink: 0; font-size: 12px; font-weight: 400; color: var(--text-3); }
 .app:not(.is-compact) .nl-card-date { display: none; }
 .app:not(.is-compact) .nl-card-snippet { margin-top: 3px; }
-/* Notebook / reminder line: for the whole list or not at all, so every card keeps the same height. */
-.app:not(.is-compact) .nl-items:not(.has-meta) .nl-card-meta { display: none; }
 .app:not(.is-compact) .nl-card-meta { margin-top: 6px; }
-.app:not(.is-compact) .nl-card-meta > :first-child::before, .app:not(.is-compact) .nl-card-date + .nl-card-nb:nth-child(2)::before { display: none; }
-.app:not(.is-compact) .nl-thumb { width: 56px; height: 56px; }
 
 /* Tabs above the note. In the touch layouts the column isn't there (display: contents). */
 .editor-col { display: contents; }
@@ -1775,7 +1770,6 @@ html.native-shell .app .ep-scroll { padding-top: calc(6px + env(safe-area-inset-
 .app:not(.is-compact) .nl-card-when, .app:not(.is-compact) .nl-card-meta { font-size: var(--fs-meta); }
 .app:not(.is-compact) .nl-card-meta { margin-top: 8px; height: 16px; line-height: 16px; }
 .app:not(.is-compact) .nl-card-nb, .app:not(.is-compact) .nl-card-meta { color: var(--text-3); }
-.app:not(.is-compact) .nl-thumb { border-radius: 6px; }
 .app:not(.is-compact) .nl-pin, .app:not(.is-compact) .nl-star { stroke-width: 2.2; }
 
 /* The note: notebook, formatting bar and tags start on the same line; the bar's buttons too. */
@@ -1845,3 +1839,17 @@ html.native-shell .app .ep-scroll { padding-top: calc(6px + env(safe-area-inset-
 .app:not(.is-compact) .nl-search input { font-size: var(--fs-ui); }
 .app:not(.is-compact) .nl-search input::placeholder { color: var(--sb-muted); }
 .app:not(.is-compact) .nl-search-clear { width: 24px; height: 24px; margin-right: -6px; color: var(--sb-muted); }
+
+/* A card is a grid (Justin, 2026-12-28: the picture hung halfway, the date floated): title + text on the left, the picture
+   exactly as tall beside them, and one bottom line: date · notebook (as on the iPhone), a reminder at the right end. */
+.app:not(.is-compact) .nl-card { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 12px; row-gap: 0; }
+.app:not(.is-compact) .nl-card-body { display: contents; }
+.app:not(.is-compact) .nl-card-title, .app:not(.is-compact) .nl-card-snippet, .app:not(.is-compact) .nl-card-found { grid-column: 1; min-width: 0; }
+.app:not(.is-compact) .nl-card-title { grid-row: 1; }
+.app:not(.is-compact) .nl-card-snippet, .app:not(.is-compact) .nl-card-found { grid-row: 2; }
+.app:not(.is-compact) .nl-card-found { margin-top: 4px; height: 36px; line-height: 18px; overflow: hidden; }
+.app:not(.is-compact) .nl-card-meta { grid-column: 1 / -1; grid-row: 3; }
+.app:not(.is-compact) .nl-card-nb { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.app:not(.is-compact) .nl-card-when { display: block; order: -1; flex-shrink: 0; }
+.app:not(.is-compact) .nl-remind { order: 1; margin-left: auto; }
+.app:not(.is-compact) .nl-thumb { grid-column: 2; grid-row: 1 / 3; align-self: start; width: 60px; height: 60px; border-radius: 6px; }

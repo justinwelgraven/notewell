@@ -164,7 +164,6 @@ const NoteCard = memo(function NoteCard({ note: n, selected, isTrash, date, note
           {n.pinned && !isTrash && <Icon name="pin" size={12} className="nl-pin" />}
           {n.starred && !isTrash && <Icon name="star" size={12} filled className="nl-star" />}
           <span className="nl-card-title-text"><Marked text={n.title.trim() || "Untitled"} query={query} /></span>
-          <span className="nl-card-when" title={new Date(date).toLocaleString()}>{shortAgo(date)}</span>
         </div>
         {found ? (
           <div className="nl-card-found">
@@ -188,6 +187,7 @@ const NoteCard = memo(function NoteCard({ note: n, selected, isTrash, date, note
           {n.tags.slice(0, 2).map((t) => (
             <span key={t} className="nl-card-tag">{t}</span>
           ))}
+          <span className="nl-card-when" title={new Date(date).toLocaleString()}>{shortAgo(date)}</span>
         </div>
       </div>
       {n.thumb && showThumbs && <Thumb src={n.thumb} />}
@@ -414,7 +414,7 @@ export default function NoteList(p: Props) {
       </header>
 
       <div
-        className={`nl-items${!touchList && (p.showNotebook || p.notes.some((n) => n.remindAt != null)) ? " has-meta" : ""}`}
+        className="nl-items"
         ref={p.listRef}
         tabIndex={0}
         role="listbox"

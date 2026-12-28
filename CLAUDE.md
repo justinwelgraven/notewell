@@ -320,7 +320,7 @@ User-facing docs, setup and build steps: **README.md**.
 
 - **Desktop round of 2026-12-28 (Justin, after Apple Notes / Harbor / Evernote):**
   - Note list = separate cards (`--cards-bg` / `--card-bg`), selected one outlined, date headings (pref `groupNotes`, not in Reminders),
-    time next to the title, "+" in the header. The notebook/reminder line shows for the whole list or not at all (`has-meta`), so cards keep one height.
+    "+" in the header. A card is a grid: title + 2 text lines, picture beside them (60, equally tall), bottom line = date · notebook, reminder at the right end.
   - Tabs (layout "wide"): `lib/tabs.ts` (pure rules, tested), `app/useTabs.ts`, `components/TabBar.tsx`. The active tab IS `selectedId`: picking a note
     replaces the active tab's note (or goes to its tab); `openInTab` adds one (Ctrl/⌘+click, middle-click, right-click menu). "+" = an empty tab (`blank`, `NewTab.tsx`: search, recent notes, New note); the next note picked anywhere lands in it. Ctrl+T (new tab; strikethrough is Ctrl+Shift+S since 2026-12-28), Ctrl+Tab, Ctrl+W.
     With 2+ tabs, switching notebook / searching keeps the open note. Saved in localStorage `notewell-tabs` (pref `reopenTabs`). Scroll place per note: `scrolledTo` in EditorPane.
