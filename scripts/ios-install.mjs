@@ -68,10 +68,14 @@ const readState = () => {
   }
 };
 
+/** A real device: since Xcode 27 devicectl lists simulators too (their id is a plain UUID, a real iPhone's is 8-16 long). */
+const isReal = (d) =>
+  (d.hardwareProperties?.reality ?? "physical") === "physical" && /^([0-9a-f]{8}-[0-9a-f]{16}|[0-9a-f]{40})$/i.test(d.hardwareProperties?.udid ?? "");
+
 /** The paired iPhone (the one used last time when there are several), or null. */
 function findPhone(state) {
   const all = devicectl(["list", "devices"])?.devices ?? [];
-  const phones = all.filter((d) => d.hardwareProperties?.deviceType === "iPhone" && d.connectionProperties?.pairingState === "paired");
+  const phones = all.filter((d) => isReal(d) && d.hardwareProperties?.deviceType === "iPhone" && d.connectionProperties?.pairingState === "paired");
   for (const d of phones) for (const s of [d.identifier, d.hardwareProperties?.udid, d.deviceProperties?.name]) if (s) secrets.add(s);
   return phones.find((d) => d.identifier === state.device) ?? phones[0] ?? null;
 }

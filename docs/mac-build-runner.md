@@ -37,7 +37,7 @@ The MacBook can put Notewell on the iPhone itself, with the same free Apple ID, 
 
 1. **Xcode → Settings → Accounts → + → Apple Account**: sign in with the Apple ID that AltStore uses.
 2. Quit **AltServer** (menu bar) and turn off its "Launch at Login": it and Xcode can switch off each other's signing key.
-3. Connect the iPhone with a cable, unlock it and tap **Trust** if it asks. In Xcode → **Window → Devices and Simulators** wait
+3. Connect the iPhone with a cable, unlock it and tap **Trust** if it asks. In Xcode → **Open Developer Tool → Device Hub** wait
    until the iPhone is ready. From then on Wi-Fi is enough.
 4. GitHub → Actions → **iPhone install (MacBook)** → **Run workflow**. Stay at the Mac: when macOS asks if *codesign* may use a
    key, type your Mac password and choose **Always Allow**.
