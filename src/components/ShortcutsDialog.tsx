@@ -24,7 +24,7 @@ const SECTIONS: { title: string; rows: [string, string][] }[] = [
   {
     title: "Tabs",
     rows: [
-      ["Ctrl+click", "Open a note from the list in a new tab"],
+      ["Ctrl+click", "Open a note from the list in a new tab (or middle-click it)"],
       ["Ctrl+Tab", "Next tab (with Shift: previous)"],
       ["Ctrl+W", "Close this tab (or middle-click it)"],
     ],

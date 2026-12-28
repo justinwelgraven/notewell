@@ -26,11 +26,14 @@ export function useTabs(notes: Note[] | undefined, selectedId: string | null, se
   const [ids, setIds] = useState<string[]>(() => savedTabs().ids);
   const previous = useRef(selectedId);
   const asNew = useRef(false);
+  /** An empty tab is showing ("+"): the next note picked anywhere opens in it. */
+  const [blank, setBlank] = useState(false);
 
   useLayoutEffect(() => {
     const from = previous.current;
     const add = asNew.current;
     asNew.current = false;
+    setBlank(false);
     if (!selectedId) return;
     previous.current = selectedId;
     setIds((t) => followSelection(t, from, selectedId, add));
@@ -48,13 +51,19 @@ export function useTabs(notes: Note[] | undefined, selectedId: string | null, se
     else localStorage.setItem(KEY, JSON.stringify({ ids, active: selectedId }));
   }, [tabs.length, ids, selectedId, !!notes]);
 
+  const closeBlank = useCallback(() => {
+    asNew.current = false;
+    setBlank(false);
+  }, []);
+  /** Shows a note: in the empty tab when there is one, else in the active tab. */
+  const pick = useCallback((id: string) => (id === previous.current ? closeBlank() : select(id)), [select, closeBlank]);
   const openInTab = useCallback(
     (id: string) => {
-      if (id === previous.current) return;
+      if (id === previous.current) return closeBlank();
       asNew.current = true;
       select(id);
     },
-    [select],
+    [select, closeBlank],
   );
   const close = (id: string) => {
     const r = closeTab(tabs.map((n) => n.id), selectedId, id);
@@ -66,7 +75,9 @@ export function useTabs(notes: Note[] | undefined, selectedId: string | null, se
     const i = tabs.findIndex((n) => n.id === selectedId);
     if (tabs.length > 1) select(tabs[(i + by + tabs.length) % tabs.length].id);
   };
-  /** The next note selected (e.g. one about to be created) gets a new tab. */
-  const nextInNewTab = () => void (asNew.current = true);
-  return { tabs, nextInNewTab, openInTab, close, step, reorder: setIds };
+  const openBlank = () => {
+    asNew.current = true;
+    setBlank(true);
+  };
+  return { tabs, blank, openBlank, closeBlank, pick, openInTab, close, step, reorder: setIds };
 }

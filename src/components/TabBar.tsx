@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { Fragment, useEffect, useRef } from "react";
 import type { Note } from "../types";
 import { kbd } from "../lib/keys";
 import { moveTab } from "../lib/tabs";
@@ -10,18 +10,21 @@ interface Props {
   onSelect: (id: string) => void;
   onClose: (id: string) => void;
   onReorder: (ids: string[]) => void;
-  /** "+": a new note in a tab of its own. */
+  /** An empty tab is showing, right after the active one. */
+  blank: boolean;
+  onCloseBlank: () => void;
+  /** "+": an empty tab. */
   onNew: () => void;
   onOpenWindow: (id: string) => void;
 }
 
 /** Desktop: the open notes as tabs above the note. Middle-click closes, dragging reorders (pointer events only). */
-export default function TabBar({ tabs, activeId, onSelect, onClose, onReorder, onNew, onOpenWindow }: Props) {
+export default function TabBar({ tabs, activeId, blank, onCloseBlank, onSelect, onClose, onReorder, onNew, onOpenWindow }: Props) {
   const bar = useRef<HTMLDivElement>(null);
   const drag = useRef<{ id: string; x: number } | null>(null);
   useEffect(() => {
     bar.current?.querySelector(".tab.is-active")?.scrollIntoView({ block: "nearest", inline: "nearest" });
-  }, [activeId, tabs.length]);
+  }, [activeId, tabs.length, blank]);
 
   const onMove = (e: React.PointerEvent) => {
     const d = drag.current;
@@ -45,11 +48,13 @@ export default function TabBar({ tabs, activeId, onSelect, onClose, onReorder, o
       <div className="tabbar-scroll" role="tablist" aria-label="Open notes" ref={bar}>
         {tabs.map((t) => {
           const title = t.title.trim() || "Untitled";
+          const active = t.id === activeId && !blank;
           return (
-            <div key={t.id} data-tab={t.id} className={`tab${t.id === activeId ? " is-active" : ""}`}>
+            <Fragment key={t.id}>
+            <div data-tab={t.id} className={`tab${active ? " is-active" : ""}`}>
               <button
                 role="tab"
-                aria-selected={t.id === activeId}
+                aria-selected={active}
                 className="tab-title"
                 title={title}
                 onPointerDown={(e) => {
@@ -65,15 +70,24 @@ export default function TabBar({ tabs, activeId, onSelect, onClose, onReorder, o
                 {title}
               </button>
               {tabs.length > 1 && (
-                <button className="tab-close" title={`Close tab${t.id === activeId ? ` (${kbd("Ctrl+W")})` : ""}`} aria-label={`Close ${title}`} onClick={() => onClose(t.id)}>
+                <button className="tab-close" title={`Close tab${active ? ` (${kbd("Ctrl+W")})` : ""}`} aria-label={`Close ${title}`} onClick={() => onClose(t.id)}>
                   <Icon name="x" size={12} />
                 </button>
               )}
             </div>
+            {blank && t.id === activeId && (
+              <div className="tab is-active">
+                <span className="tab-title tab-blank" role="tab" aria-selected="true">New tab</span>
+                <button className="tab-close" title={`Close tab (${kbd("Ctrl+W")})`} aria-label="Close the new tab" onClick={onCloseBlank}>
+                  <Icon name="x" size={12} />
+                </button>
+              </div>
+            )}
+            </Fragment>
           );
         })}
       </div>
-      <button className="tab-new" onClick={onNew} title="New note in a new tab" aria-label="New note in a new tab">
+      <button className="tab-new" onClick={onNew} title="New tab" aria-label="New tab">
         <Icon name="plus" size={16} />
       </button>
     </div>

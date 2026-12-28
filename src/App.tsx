@@ -35,6 +35,7 @@ import { linkedNoteIds, setCurrentNoteForLinks, setNoteLinkSource } from "./edit
 import { setRaindropNotesSource } from "./lib/raindrop";
 import { getPrefs, setPrefs, usePrefs } from "./lib/prefs";
 import TabBar from "./components/TabBar";
+import NewTab from "./components/NewTab";
 import { savedTabs, useTabs } from "./app/useTabs";
 import { useNoteWindows } from "./app/useNoteWindows";
 import { openNoteWindow } from "./lib/noteWindow";
@@ -312,6 +313,8 @@ export default function App() {
   // ---- Tabs (desktop) ----
   const tabs = useTabs(data?.notes, selectedId, setSelectedId);
 
+  const blankTab = tabs.blank && layout === "wide";
+
   // Keep a valid selection when the list changes.
   const listKey = JSON.stringify([view, search, noteFilter]);
   const lastListKey = useRef(listKey);
@@ -323,7 +326,7 @@ export default function App() {
       const cur = data.notes.find((n) => n.id === selectedId);
       const ok = !!cur && (cur.trashedAt === null || view.kind === "trash");
       // The open note stays open when it only left this list (moved, unstarred, …), and while browsing with several tabs.
-      if (ok && (!otherList || tabs.tabs.length > 1)) return;
+      if (ok && (!otherList || tabs.tabs.length > 1 || tabs.blank)) return;
       // Moved to the Trash: on to the next tab.
       if (!ok && selectedId && !otherList && tabs.tabs.length > 1 && tabs.tabs.some((n) => n.id === selectedId)) return tabs.close(selectedId);
     }
@@ -354,7 +357,7 @@ export default function App() {
     window.dispatchEvent(new Event("notewell:flush-editor"));
     setSearch("");
     setView(target.trashedAt !== null ? { kind: "trash" } : { kind: "all" });
-    setSelectedId(id);
+    tabs.pick(id);
     setMobilePane("editor");
   }, []);
   useEffect(() => {
@@ -618,7 +621,11 @@ export default function App() {
         setPrefs({ showSidebar: !getPrefs().showSidebar });
       } else if (e.ctrlKey && e.key === "Tab" && layout === "wide") {
         e.preventDefault();
-        tabs.step(e.shiftKey ? -1 : 1);
+        if (tabs.blank) tabs.closeBlank();
+        else tabs.step(e.shiftKey ? -1 : 1);
+      } else if (mod && !e.shiftKey && !e.altKey && key === "w" && blankTab) {
+        e.preventDefault();
+        tabs.closeBlank();
       } else if (mod && !e.shiftKey && !e.altKey && key === "w" && layout === "wide" && tabs.tabs.length > 1 && selectedId) {
         e.preventDefault();
         tabs.close(selectedId);
@@ -914,9 +921,9 @@ export default function App() {
           onListKey={onListKey}
           title={search ? `Search results` : header.title}
           notes={visibleNotes}
-          selectedId={selectedId}
+          selectedId={blankTab ? null : selectedId}
           onSelect={(id) => {
-            setSelectedId(id);
+            tabs.pick(id);
             // Remember it, so folding the phone keeps showing this note.
             setMobilePane("editor");
           }}
@@ -937,17 +944,24 @@ export default function App() {
         <TabBar
           tabs={tabs.tabs}
           activeId={selectedId}
-          onSelect={setSelectedId}
+          blank={blankTab}
+          onCloseBlank={tabs.closeBlank}
+          onSelect={tabs.pick}
           onClose={tabs.close}
           onReorder={tabs.reorder}
           onOpenWindow={openWindow}
-          onNew={() => {
-            tabs.nextInNewTab();
-            createNote();
-          }}
+          onNew={tabs.openBlank}
         />
       )}
-      {!showEditor ? null : selected ? (
+      {blankTab ? (
+        <NewTab
+          notes={data.notes}
+          notebooks={data.notebooks}
+          onOpen={tabs.pick}
+          onNewNote={createNote}
+          onClose={tabs.closeBlank}
+        />
+      ) : !showEditor ? null : selected ? (
         <ErrorBoundary scope="note" resetKey={selected.id}>
           <EditorPane
             key={selected.id}
@@ -1157,7 +1171,10 @@ export default function App() {
           notes={data.notes}
           notebooks={data.notebooks}
           currentId={selectedId}
-          onOpen={openNote}
+          onOpen={(id) => {
+            setShowSwitcher(false);
+            openNote(id);
+          }}
           onClose={() => setShowSwitcher(false)}
         />
       )}

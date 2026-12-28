@@ -1820,3 +1820,21 @@ html.native-shell .app .ep-scroll { padding-top: calc(6px + env(safe-area-inset-
 .app:not(.is-compact) .tab { height: var(--bar); font-size: var(--fs-ui); border: 0; border-right: 1px solid var(--border); border-radius: 0; }
 .app:not(.is-compact) .tab.is-active::before { left: 0; right: 0; top: 0; border-radius: 0; }
 .app:not(.is-compact) .tab-new { width: 32px; height: 32px; margin: 8px 0 0 8px; }
+
+/* An empty tab ("+"): new note, or pick an existing one. */
+.new-tab { overflow-y: auto; }
+.new-tab-inner { width: min(560px, 100% - 48px); margin: 48px auto 24px; display: flex; flex-direction: column; align-items: flex-start; gap: 16px; }
+.new-tab-pick { width: 100%; border: 1px solid var(--border); border-radius: 10px; background: var(--card-bg); overflow: hidden; }
+.new-tab .qs-list { max-height: none; }
+.tab-blank { display: flex; align-items: center; }
+.app:not(.is-compact) .qs-search { padding: 12px 16px; gap: 12px; }
+.app:not(.is-compact) .qs-list { padding: 4px; }
+.app:not(.is-compact) .qs-head { padding: 8px 12px 4px; font-size: var(--fs-meta); letter-spacing: 0; text-transform: none; }
+.app:not(.is-compact) .qs-item { min-height: 32px; padding: 0 12px; align-items: center; border-radius: 6px; font-size: var(--fs-ui); }
+.app:not(.is-compact) .qs-input { font-size: var(--fs-item); }
+
+/* Dark mode: the highlighter colours are light, so highlighted text is dark (white on yellow was unreadable;
+   Justin, 2026-12-28). !important: the editor writes "color: inherit" on every highlight. Own text colours stay. */
+[data-theme="dark"] .note-body mark { color: #1d1d1f !important; }
+[data-theme="dark"] .note-body span[style*="color"] mark { color: inherit !important; }
+[data-theme="dark"] .note-body mark :is(a, .hashtag) { color: #0a5f5b; }

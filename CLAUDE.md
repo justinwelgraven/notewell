@@ -322,7 +322,7 @@ User-facing docs, setup and build steps: **README.md**.
   - Note list = separate cards (`--cards-bg` / `--card-bg`), selected one outlined, date headings (pref `groupNotes`, not in Reminders),
     time next to the title, "+" in the header. The notebook/reminder line shows for the whole list or not at all (`has-meta`), so cards keep one height.
   - Tabs (layout "wide"): `lib/tabs.ts` (pure rules, tested), `app/useTabs.ts`, `components/TabBar.tsx`. The active tab IS `selectedId`: picking a note
-    replaces the active tab's note (or goes to its tab); `openInTab` adds one (Ctrl/⌘+click, middle-click, right-click menu, "+"). Ctrl+Tab, Ctrl+W.
+    replaces the active tab's note (or goes to its tab); `openInTab` adds one (Ctrl/⌘+click, middle-click, right-click menu). "+" = an empty tab (`blank`, `NewTab.tsx`: search, recent notes, New note); the next note picked anywhere lands in it. Ctrl+Tab, Ctrl+W.
     With 2+ tabs, switching notebook / searching keeps the open note. Saved in localStorage `notewell-tabs` (pref `reopenTabs`). Scroll place per note: `scrolledTo` in EditorPane.
   - Note in its own window (double-click in the list or on a tab): `lib/noteWindow.ts` (messages), `app/useNoteWindows.ts` (main side), `components/NoteWindow.tsx`;
     Rust `open_note_window`, label `note-<id>`, capability "note-*". It never saves: patches go to the main window with a `seq`, which echoes the note back;
