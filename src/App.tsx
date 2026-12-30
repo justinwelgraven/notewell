@@ -140,8 +140,14 @@ export default function App() {
   const [reminderFor, setReminderFor] = useState<string | null>(null);
   const [now, setNow] = useState(Date.now);
   useEffect(() => {
-    const t = setInterval(() => setNow(Date.now()), 30_000);
-    return () => clearInterval(t);
+    // The app's clock stands still while the window is hidden or minimized (energy) and is right again when it's back.
+    const tick = () => document.visibilityState === "visible" && setNow(Date.now());
+    const t = setInterval(tick, 30_000);
+    document.addEventListener("visibilitychange", tick);
+    return () => {
+      clearInterval(t);
+      document.removeEventListener("visibilitychange", tick);
+    };
   }, []);
   const [findOpen, setFindOpen] = useState(false);
 

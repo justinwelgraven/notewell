@@ -305,7 +305,7 @@ User-facing docs, setup and build steps: **README.md**.
   - The picture upload list is only changed through `changePending` (serialized; two at once lost new pictures).
   - Unused pictures / files: `cleanUpPictures` after a full sync (every 6 h): unused for 30 days → deleted in Dropbox + here
     (dates in images/unused.json, web: kv `images-unused`). Not in quick reach of undo / history older than that.
-  - Reminders are system notifications: App sends upcoming ones (`upcoming`) → desktop `reminders.rs` (thread, checks every 10 s;
+  - Reminders are system notifications: App sends upcoming ones (`upcoming`) → desktop `reminders.rs` (thread, sleeps until the next one;
     tauri-plugin-notification; silent when the main window has the focus), iPhone `ReminderAlerts` (UNUserNotificationCenter,
     local = no paid account needed; tap opens the note). Notifications on Mac / iPhone / Windows not yet seen on a real device.
   - CSP in tauri.conf.json (desktop + iPhone). New embed providers or outside scripts need a line there (frame-src / connect-src);
@@ -332,7 +332,8 @@ User-facing docs, setup and build steps: **README.md**.
     corners 6 / 10 / round; spacing in 4s; header row of all three columns = `--bar` (48). Text edges: sidebar icons x 20, list title = date headings = card text.
     Filled buttons use `--green-fill` (white text ≥ 4.5:1 in dark mode too), small grey text `--text-3` / `--sb-muted` ≥ 4.5:1. New desktop UI: use these, no in-between sizes.
   - `backgroundThrottling: "disabled"` on all windows (2026-12-30): macOS paused the page of a minimized / hidden window, so it was blank for ~1 s when it came
-    back (Justin). Mac (14+) and iOS only; Windows ignores it.
+    back (Justin). Mac (14+) and iOS only; Windows ignores it. So hidden pages keep running: no timers that do work while hidden (App's 30 s clock
+    stops, the layout check is not on desktop, reminders.rs sleeps until the next reminder / list change).
   - Don't write `useEffect(() => el.scrollTo(…))`: newer Chromium returns a promise there and React crashes on cleanup.
 
 ## Releasing

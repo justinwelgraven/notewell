@@ -15,7 +15,7 @@
  * (A solid "black" status bar was tried against that, but then the Duo put the app's top under the
  * status-bar icons without reporting an inset, so index.html is back to "black-translucent".)
  */
-import { isNativeIOS } from "./storage";
+import { isNativeIOS, isTauri } from "./storage";
 import { useEffect, useState } from "react";
 
 function isTyping(): boolean {
@@ -312,7 +312,8 @@ export function useLayoutMode(): LayoutMode {
     window.addEventListener("resize", check);
     window.addEventListener("orientationchange", late);
     screen.orientation?.addEventListener?.("change", late);
-    const t = setInterval(check, 1500);
+    // Safety net for iOS, which doesn't always report a new size; the desktop apps do.
+    const t = isTauri ? undefined : setInterval(check, 1500);
     return () => {
       window.removeEventListener("resize", check);
       window.removeEventListener("orientationchange", late);
