@@ -331,6 +331,8 @@ User-facing docs, setup and build steps: **README.md**.
     `Icon` adds `icon-sm` / `icon-md` and CSS sets the drawn size, so the `size` prop only picks the class on desktop; controls 32 high (24 inside one, 28 small buttons);
     corners 6 / 10 / round; spacing in 4s; header row of all three columns = `--bar` (48). Text edges: sidebar icons x 20, list title = date headings = card text.
     Filled buttons use `--green-fill` (white text ≥ 4.5:1 in dark mode too), small grey text `--text-3` / `--sb-muted` ≥ 4.5:1. New desktop UI: use these, no in-between sizes.
+  - `backgroundThrottling: "disabled"` on all windows (2026-12-30): macOS paused the page of a minimized / hidden window, so it was blank for ~1 s when it came
+    back (Justin). Mac (14+) and iOS only; Windows ignores it.
   - Don't write `useEffect(() => el.scrollTo(…))`: newer Chromium returns a promise there and React crashes on cleanup.
 
 ## Releasing

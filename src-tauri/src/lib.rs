@@ -296,6 +296,7 @@ fn show_quick_note(app: &AppHandle) {
         .accept_first_mouse(true)
         // Files dragged in reach the page (HTML drag and drop), like the main window ("dragDropEnabled": false).
         .disable_drag_drop_handler()
+        .background_throttling(tauri::utils::config::BackgroundThrottlingPolicy::Disabled)
         .focused(true);
     // Bottom-right corner of the screen, like a sticky note.
     if let Ok(Some(monitor)) = app.primary_monitor() {
@@ -331,6 +332,7 @@ async fn open_note_window(app: AppHandle, id: String, title: String) -> Result<(
         .min_inner_size(420.0, 360.0)
         .accept_first_mouse(true)
         .disable_drag_drop_handler()
+        .background_throttling(tauri::utils::config::BackgroundThrottlingPolicy::Disabled)
         .focused(true)
         .build()
         .map_err(|e| e.to_string())?;
